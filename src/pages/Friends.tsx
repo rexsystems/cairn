@@ -57,7 +57,7 @@ export function Friends() {
       <div className="page-head">
         <div>
           <h1>Friends</h1>
-          <p className="muted">Friends who play with Cairn Client, and people you played with through Cairn invites.</p>
+          <p className="muted">See who's online or invite someone to your world.</p>
         </div>
       </div>
       <CairnFriends />

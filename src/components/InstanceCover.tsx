@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { fileSrc, type InstanceView } from "../api";
+import { Landscape } from "./Landscape";
 import { resolveCover } from "../coverArt";
 
 /** Cover art: screenshot → Modrinth gallery → wiki version art → CSS tone. */
@@ -25,7 +26,7 @@ export function InstanceCover({
 
   return (
     <div className={className ?? `inst-cover tone-${inst.loader}`}>
-      {src && <img src={src} alt="" loading="lazy" />}
+      {src ? <img src={src} alt="" loading="lazy" onError={() => setSrc(null)} /> : <Landscape />}
       {children}
     </div>
   );

@@ -10,7 +10,6 @@ import { CreateInstance } from "./pages/CreateInstance";
 import { GlobalSearch } from "./components/GlobalSearch";
 import { PrivacyPrompt } from "./components/PrivacyPrompt";
 import { UpdateBanner } from "./components/UpdateBanner";
-import { CairnMark } from "./assets/CairnMark";
 import { InstallDialog } from "./components/InstallDialog";
 import { PreLaunchDialog } from "./components/PreLaunchDialog";
 import { DiscordJoin } from "./components/DiscordJoin";
@@ -36,8 +35,25 @@ const NAV: { name: Route["name"]; label: string; icon: IconName }[] = [
 function Wordmark() {
   return (
     <div className="wordmark">
-      <CairnMark className="wordmark-mark" size={32} />
-      <span className="wordmark-text">cairn</span>
+      <svg viewBox="0 0 392 105" fill="currentColor" role="img" aria-label="Cairn" width="104">
+        <defs>
+                  <g id="brand-letters">
+                    <path d="M12 0H82V11H94V32H68V22H27V73H68V63H94V84H82V96H12V84H0V11H12Z" />
+                    <path
+                      fillRule="evenodd"
+                      d="M112 23H175V34H185V96H114V86H103V61H114V51H159V42H112ZM129 68V78H159V68Z"
+                    />
+                    <path d="M199 30H226V96H199Z" />
+                    <path d="M240 23H265V34H277V23H304V47H279V56H266V96H240Z" />
+                    <path d="M314 23H340V33H351V23H381V34H392V96H366V46H352V55H340V96H314Z" />
+                  </g>
+                </defs>
+                <use href="#brand-letters" y="9" className="depth" />
+                <use href="#brand-letters" y="5" className="depth" />
+                <use href="#brand-letters" />
+                <path d="M199 5H226V24H199Z" fill="#b65c19" />
+                <path d="M199 0H226V19H199Z" fill="#ffae32" />
+              </svg>
     </div>
   );
 }
@@ -92,23 +108,24 @@ function AccountSwitcher() {
 
 function Rail() {
   const { route, go, instances, games, setShowSearch } = useStore();
-  const recent = (instances ?? []).slice(0, 5);
+  const recent = [...(instances ?? [])].sort((a,b) => (b.lastPlayed ?? b.created) - (a.lastPlayed ?? a.created)).slice(0, 5);
   const current = route.name === "instance" ? "library" : route.name;
   return (
     <nav className="rail" aria-label="Main">
       <Wordmark />
       <div className="nav">
+        <button className="nav-item rail-search" onClick={() => setShowSearch(true)} title="Search library (Ctrl+K)">
+          <Icon name="search" size={20} />
+          <span>Search</span><kbd>Ctrl K</kbd>
+        </button>
         {NAV.map((n) => (
-          <button key={n.name} className="nav-item" aria-current={current === n.name ? "page" : undefined} onClick={() => go({ name: n.name } as Route)}>
+          <button key={n.name} className={n.name === "settings" ? "nav-item nav-settings" : "nav-item"} aria-current={current === n.name ? "page" : undefined} onClick={() => go({ name: n.name } as Route)}>
             <Icon name={n.icon} size={20} />
             <span>{n.label}</span>
             {n.name === "library" && instances && instances.length > 0 && <span className="nav-badge">{instances.length}</span>}
           </button>
         ))}
-        <button className="nav-item" onClick={() => setShowSearch(true)} title="Search library (Ctrl+K)">
-          <Icon name="search" size={20} />
-          <span>Search</span>
-        </button>
+
       </div>
       {recent.length > 0 && <div className="rail-section">Recent</div>}
       <div className="rail-recent">
@@ -165,7 +182,7 @@ function Pages() {
   return (
     <main className="main">
       <UpdateBanner />
-      <div className="page" key={key}>
+      <div className="page" data-page={route.name} key={key}>
         <div className="page-inner page-enter">
           <Suspense fallback={<Loading label="Loading" />}>
           {route.name === "home" && <Home />}

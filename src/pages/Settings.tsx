@@ -27,7 +27,17 @@ function textToEnv(text: string): Record<string, string> {
   return out;
 }
 
+const sections = [
+  ["look", "Appearance", "image"],
+  ["privacy", "Privacy & services", "globe"],
+  ["game", "Game defaults", "box"],
+  ["env", "Environment", "log"],
+  ["java", "Java", "cup"],
+  ["about", "About & updates", "update"],
+] as const;
+
 export function SettingsPage() {
+  const [section, setSection] = useState<string>("look");
   const { settings, setSettings, info, toast } = useStore();
   const [form, setForm] = useState<Settings | null>(settings);
   const [envText, setEnvText] = useState(() => envToText(settings?.gameEnv ?? {}));
@@ -104,7 +114,7 @@ export function SettingsPage() {
       <div className="page-head">
         <div>
           <h1>Settings</h1>
-          <p className="muted">Defaults for new instances, Java, game environment and appearance.</p>
+
         </div>
         <div className="row">
           <button className="btn btn-quiet" disabled={!dirty} onClick={() => { setForm(settings); setEnvText(envToText(settings?.gameEnv ?? {})); }}>Discard</button>
@@ -113,7 +123,16 @@ export function SettingsPage() {
       </div>
 
       <div className="settings-grid">
-        <section className="panel settings-section" aria-labelledby="s-look">
+        <nav className="settings-nav" aria-label="Settings sections">
+          {sections.map(([key, title, icon]) => (
+            <button key={key} className="nav-item" aria-current={section === key ? "page" : undefined}
+              onClick={() => setSection(key)}>
+              <Icon name={icon} />
+              {title}
+            </button>
+          ))}
+        </nav>
+        <section className="panel settings-section" aria-labelledby="s-look" hidden={section !== "look"}>
           <header><h2 id="s-look">Appearance</h2></header>
           <div className="field">
             <span>Theme</span>
@@ -128,6 +147,10 @@ export function SettingsPage() {
           <small className="muted">Turns off shadows and animations and draws the 3D skin at lower quality. Try it if Cairn feels slow.</small>
           <Switch checked={form.hideOnLaunch} onChange={(v) => set("hideOnLaunch", v)} label="Hide Cairn while the game runs" />
           <Switch checked={form.gamepadNav} onChange={(v) => instant("gamepadNav", v)} label="Gamepad navigation in the launcher" />
+        </section>
+
+        <section className="panel settings-section" aria-labelledby="s-privacy" hidden={section !== "privacy"}>
+          <header><h2 id="s-privacy">Privacy &amp; services</h2></header>
           <Switch checked={form.discordRpc} onChange={(v) => set("discordRpc", v)} label="Discord Rich Presence while playing" />
           <Switch checked={form.discordShowInstance} disabled={!form.discordRpc} onChange={(v) => set("discordShowInstance", v)} label="Show the instance name in Discord" />
           <small className="muted">Shows the Minecraft version, loader and play time. Updates as soon as you save, even mid-game.</small>
@@ -182,7 +205,7 @@ export function SettingsPage() {
           <small className="muted">Leave empty to use cairn-cosmetics.694206767.xyz, or enter your own HTTPS backend. Cairn Client uses the same server for cosmetics and friends.</small>
         </section>
 
-        <section className="panel settings-section" aria-labelledby="s-game">
+        <section className="panel settings-section" aria-labelledby="s-game" hidden={section !== "game"}>
           <header><h2 id="s-game">Game defaults</h2><p className="small muted">Instances use these unless they set their own.</p></header>
           <label className="field">
             <span>Memory: {(form.defaultMemoryMb / 1024).toFixed(1)} GB</span>
@@ -199,7 +222,7 @@ export function SettingsPage() {
           </label>
         </section>
 
-        <section className="panel settings-section" aria-labelledby="s-env" style={{ gridColumn: "1 / -1" }}>
+        <section className="panel settings-section" aria-labelledby="s-env" hidden={section !== "env"}>
           <header>
             <h2 id="s-env">Game environment</h2>
             <p className="small muted">Minecraft gets its own process environment so launcher fixes (Wayland, WebKit) do not leak into the game.</p>
@@ -223,7 +246,7 @@ export function SettingsPage() {
           </label>
         </section>
 
-        <section className="panel settings-section" aria-labelledby="s-java" style={{ gridColumn: "1 / -1" }}>
+        <section className="panel settings-section" aria-labelledby="s-java" hidden={section !== "java"}>
           <header><h2 id="s-java">Java</h2><p className="small muted">Each Minecraft version needs a specific Java. Cairn picks a match and downloads Eclipse Temurin from Adoptium when none is found.</p></header>
           <Switch checked={form.autoInstallJava} onChange={(v) => set("autoInstallJava", v)} label="Download Java automatically when needed" />
           {javaError && <p className="field-error">Could not scan for Java: {javaError}</p>}
@@ -252,7 +275,7 @@ export function SettingsPage() {
           </div>
         </section>
 
-        <section className="panel settings-section" aria-labelledby="s-about">
+        <section className="panel settings-section" aria-labelledby="s-about" hidden={section !== "about"}>
           <header><h2 id="s-about">About Cairn</h2></header>
           {info && (
             <dl className="kv">

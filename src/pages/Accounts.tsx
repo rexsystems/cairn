@@ -119,7 +119,7 @@ export function Accounts() {
       <div className="page-head">
         <div>
           <h1>Accounts</h1>
-          <p className="muted">Skin and cape for the account you play as, then a short list to switch.</p>
+          <p className="muted">Switch players or change your skin and cape.</p>
         </div>
       </div>
 

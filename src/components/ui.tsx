@@ -74,10 +74,27 @@ export function ErrorState({ title, error, onRetry }: { title: string; error: st
   );
 }
 
+const blocks = [
+  ["#a4d75b","#68963a","#876044"],["#ffbd55","#e77933","#924632"],
+  ["#7dded8","#409eac","#386678"],["#eea1ce","#ae649f","#764986"],
+  ["#b5cdfd","#7191dd","#514fa1"],["#f48b76","#b64a46","#633e55"]
+]
+function Block({name}:{name:string}){
+ const seed=Array.from(name).reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,7)
+ const [top,side,bottom]=blocks[seed%blocks.length]
+ return <svg viewBox="0 0 32 34" width="100%" height="100%">
+   <path fill={bottom} d="M1 9L16 2L31 9V25L16 33L1 25Z"/>
+   <path fill={side} d="M1 9L16 2L31 9V16L26 19V17L21 20V23L16 25L12 23V20L8 18V20L1 16Z"/>
+   <path fill={top} d="M1 9L16 1L31 9L16 17Z"/>
+   <path opacity=".2" d="M16 17L31 9V25L16 33Z"/>
+   <path opacity=".18" d="M5 18l4 2v3l-4-2zM22 22l4-2v3l-4 2zM10 8l5-3 4 2-5 3z"/>
+   <path fill="white" opacity=".23" d="M9 14l4 2v3l-4-2zM17 11l4-2 3 2-4 2zM10 24l4 2v3l-4-2z"/>
+ </svg>
+}
 export function InstanceIcon({ name, src, large, small }: { name: string; src?: string | null; large?: boolean; small?: boolean }) {
   return (
     <div className={`inst-icon ${large ? "inst-icon-lg" : ""} ${small ? "inst-icon-sm" : ""}`} aria-hidden="true">
-      {src ? <img src={fileSrc(src)} alt="" /> : <span className="inst-initial">{name.trim().charAt(0).toUpperCase() || "?"}</span>}
+      {src ? <img src={fileSrc(src)} alt="" /> : <Block name={name} />}
     </div>
   );
 }
