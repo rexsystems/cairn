@@ -56,7 +56,7 @@ export function PlayitPanel({ port }: { port: number }) {
 
   return (
     <section className="card stack" aria-labelledby="playit-title">
-      <h3 id="playit-title">Play with friends over the internet</h3>
+      <h3 id="playit-title"><Icon name="globe" />Play over the internet</h3>
       {!status.supported ? (
         <p className="small muted">playit.gg doesn't make an agent for this system, so tunnels aren't available here.</p>
       ) : !status.linked ? (

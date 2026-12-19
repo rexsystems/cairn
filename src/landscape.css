@@ -596,7 +596,7 @@ h2,
   }
 }
 
-.settings-grid {
+[data-page="settings"] .settings-grid {
   grid-template-columns: 210px minmax(0, 1fr);
   align-items: start;
   gap: 24px;
@@ -636,7 +636,7 @@ h2,
   background: #ffcb68;
 }
 @media (max-width: 980px) {
-  .settings-grid {
+  [data-page="settings"] .settings-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
   }
@@ -741,24 +741,28 @@ h2,
 }
 .account-hero-preview {
   background:
-    linear-gradient(transparent 62%, var(--surface)),
     url(/starlight.svg) repeat 0 0/400px auto,
     #192849;
 }
-[data-theme="light"] .account-hero-preview {
-  background: linear-gradient(#a7dcf3, var(--surface));
+@media (min-width: 901px) {
+  .account-hero-preview {
+    align-self: stretch;
+    position: relative;
+    height: auto;
+    min-height: 440px;
+  }
+  .account-hero-preview .skin-shell-lg {
+    height: 416px;
+    position: sticky;
+    top: 12px;
+  }
 }
-[data-page="cosmetics"] .page-inner > .stack {
-  gap: 20px;
+.account-hero-preview .skin-stage {
+  background: none;
+  border: 0;
 }
-.cosmetic-grid .cosmetic {
-  background: var(--surface);
-  padding: 16px 10px;
-  gap: 10px;
-  font-size: 14px;
-}
-.cosmetic:has(button:hover) {
-  border-color: var(--moss);
+.account-hero-preview .skin-hint {
+  color: #dae5ff;
 }
 .modal-head {
   background: var(--surface);

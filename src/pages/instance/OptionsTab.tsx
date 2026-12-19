@@ -28,95 +28,99 @@ export function OptionsTab({ inst, onSaved }: { inst: InstanceView; onSaved: (i:
     try { const i = await api.updateInstance(form); onSaved(i); setForm(i); toast("Saved instance options"); } catch (e) { toast(String(e), true); } finally { setSaving(false); }
   };
   return (
-    <div className="settings-grid">
-      <section className="panel settings-section">
-        <header><h2>General</h2></header>
-        <label className="field"><span>Name</span><input className="input" value={form.name} onChange={(e) => set("name", e.target.value)} /></label>
-        <div className="field">
-          <Switch checked={!!form.useCairn} onChange={(value) => set("useCairn", value)} label="Cairn Client" disabled={!cairnSupported && !form.useCairn} />
-          <small>{cairnSupported
-            ? "Applies on your next launch. Right Shift opens the Cairn menu in game. Your existing mods and Cairn settings stay when this is off."
-            : `Available builds: ${CAIRN_CLIENT_SUMMARY}. Other versions need their own compatible Cairn build.`}</small>
-        </div>
-        <div className="field">
-          <span>Minecraft version</span>
-          <Select
-            aria-label="Minecraft version"
-            value={form.mcVersion}
-            onChange={(v) => {
-              setForm((f) => ({
-                ...f,
-                mcVersion: v,
-                loaderVersion: null,
-                useHorizon: f.loader === "vanilla" && v === "26.3" ? f.useHorizon : false,
-              }));
-            }}
-            options={[
-              ...(!versions.some((v) => v.id === form.mcVersion) ? [{ value: form.mcVersion, label: form.mcVersion }] : []),
-              ...versions.map((v) => ({ value: v.id, label: v.id })),
-            ]}
-          />
-          <small>Changing versions can break worlds and mods. Back up first.</small>
-        </div>
-        <div className="field">
-          <span>Loader</span>
-          <Select
-            aria-label="Loader"
-            value={form.loader}
-            onChange={(v) => {
-              const loader = v as InstanceView["loader"];
-              setForm((f) => ({
-                ...f,
-                loader,
-                loaderVersion: null,
-                useHorizon: loader === "vanilla" && f.mcVersion === "26.3" ? f.useHorizon : false,
-              }));
-            }}
-            options={Object.entries(loaderLabel).map(([k, v]) => ({ value: k, label: v }))}
-          />
-        </div>
-        {form.loader !== "vanilla" && (
+    <div className="instance-options">
+      <div className="options-general">
+        <section className="panel settings-section">
+          <header><h2>General</h2></header>
+          <label className="field"><span>Name</span><input className="input" value={form.name} onChange={(e) => set("name", e.target.value)} /></label>
           <div className="field">
-            <span>{loaderLabel[form.loader]} version</span>
+            <Switch checked={!!form.useCairn} onChange={(value) => set("useCairn", value)} label="Cairn Client" disabled={!cairnSupported && !form.useCairn} />
+            <small>{cairnSupported
+              ? "Applies on your next launch. Right Shift opens the Cairn menu in game. Your existing mods and Cairn settings stay when this is off."
+              : `Available builds: ${CAIRN_CLIENT_SUMMARY}. Other versions need their own compatible Cairn build.`}</small>
+          </div>
+          <div className="field">
+            <span>Minecraft version</span>
             <Select
-              aria-label={`${loaderLabel[form.loader]} version`}
-              value={form.loaderVersion ?? ""}
-              onChange={(v) => set("loaderVersion", v || null)}
+              aria-label="Minecraft version"
+              value={form.mcVersion}
+              onChange={(v) => {
+                setForm((f) => ({
+                  ...f,
+                  mcVersion: v,
+                  loaderVersion: null,
+                  useHorizon: f.loader === "vanilla" && v === "26.3" ? f.useHorizon : false,
+                }));
+              }}
               options={[
-                { value: "", label: "Latest stable" },
-                ...(lvs ?? []).slice(0, 60).map((v) => ({ value: v.version, label: `${v.version}${v.stable ? "" : " (beta)"}` })),
+                ...(!versions.some((v) => v.id === form.mcVersion) ? [{ value: form.mcVersion, label: form.mcVersion }] : []),
+                ...versions.map((v) => ({ value: v.id, label: v.id })),
               ]}
             />
-            {lvs && lvs.length === 0 && <small className="field-error">No {loaderLabel[form.loader]} build for {form.mcVersion}.</small>}
+            <small>Changing versions can break worlds and mods. Back up first.</small>
           </div>
-        )}
-        {(() => {
-          const horizonOk = form.loader === "vanilla" && form.mcVersion === "26.3";
-          return (
+          <div className="loader-pair">
             <div className="field">
-              <Switch
-                checked={!!form.useHorizon && horizonOk}
-                onChange={(v) => set("useHorizon", v)}
-                label="Play with Horizon"
-                disabled={!horizonOk}
+              <span>Loader</span>
+              <Select
+                aria-label="Loader"
+                value={form.loader}
+                onChange={(v) => {
+                  const loader = v as InstanceView["loader"];
+                  setForm((f) => ({
+                    ...f,
+                    loader,
+                    loaderVersion: null,
+                    useHorizon: loader === "vanilla" && f.mcVersion === "26.3" ? f.useHorizon : false,
+                  }));
+                }}
+                options={Object.entries(loaderLabel).map(([k, v]) => ({ value: k, label: v }))}
               />
-              <small>
-                {horizonOk
-                  ? "Rust client instead of Java. Worlds stay here. Online-mode servers may not work yet."
-                  : "Horizon needs vanilla Minecraft 26.3."}
-              </small>
             </div>
-          );
-        })()}
-      </section>
-      {advice && advice.pack.length > 0 && (
-        <section className="panel settings-section">
-          <header><h2>Performance mods</h2><p className="small muted">Sodium or Embeddium, Lithium, FerriteCore, ModernFix, Entity Culling and friends from Modrinth. Mods already installed or without a build for {inst.mcVersion} are skipped, and you see the full list before anything is downloaded.</p></header>
-          <div className="row">
-            <button className="btn" onClick={() => requestInstall({ instanceId: inst.id, source: "modrinth", roots: advice.pack, title: "Performance mods", review: true })}><Icon name="download" />Add performance mods</button>
+            {form.loader !== "vanilla" && (
+              <div className="field">
+                <span>{loaderLabel[form.loader]} version</span>
+                <Select
+                  aria-label={`${loaderLabel[form.loader]} version`}
+                  value={form.loaderVersion ?? ""}
+                  onChange={(v) => set("loaderVersion", v || null)}
+                  options={[
+                    { value: "", label: "Latest stable" },
+                    ...(lvs ?? []).slice(0, 60).map((v) => ({ value: v.version, label: `${v.version}${v.stable ? "" : " (beta)"}` })),
+                  ]}
+                />
+                {lvs && lvs.length === 0 && <small className="field-error">No {loaderLabel[form.loader]} build for {form.mcVersion}.</small>}
+              </div>
+            )}
           </div>
+          {(() => {
+            const horizonOk = form.loader === "vanilla" && form.mcVersion === "26.3";
+            return (
+              <div className="field">
+                <Switch
+                  checked={!!form.useHorizon && horizonOk}
+                  onChange={(v) => set("useHorizon", v)}
+                  label="Play with Horizon"
+                  disabled={!horizonOk}
+                />
+                <small>
+                  {horizonOk
+                    ? "Rust client instead of Java. Worlds stay here. Online-mode servers may not work yet."
+                    : "Horizon needs vanilla Minecraft 26.3."}
+                </small>
+              </div>
+            );
+          })()}
         </section>
-      )}
+        {advice && advice.pack.length > 0 && (
+          <section className="panel settings-section">
+            <header><h2>Performance mods</h2><p className="small muted">Review compatible mods for {inst.mcVersion} before downloading. Cairn skips mods you already have.</p></header>
+            <div className="row">
+              <button className="btn" onClick={() => requestInstall({ instanceId: inst.id, source: "modrinth", roots: advice.pack, title: "Performance mods", review: true })}><Icon name="download" />Add performance mods</button>
+            </div>
+          </section>
+        )}
+      </div>
       <section className="panel settings-section">
         <header><h2>Java and memory</h2><p className="small muted">Leave Java empty and Cairn picks or downloads the right version.</p></header>
         {advice && (

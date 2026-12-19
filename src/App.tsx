@@ -9,6 +9,7 @@ import { InstancePage } from "./pages/Instance";
 import { CreateInstance } from "./pages/CreateInstance";
 import { GlobalSearch } from "./components/GlobalSearch";
 import { PrivacyPrompt } from "./components/PrivacyPrompt";
+import { WindowBar } from "./components/WindowBar";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { InstallDialog } from "./components/InstallDialog";
 import { PreLaunchDialog } from "./components/PreLaunchDialog";
@@ -19,7 +20,6 @@ import { DiscordJoin } from "./components/DiscordJoin";
 const Discover = lazy(() => import("./pages/Discover").then((m) => ({ default: m.Discover })));
 const Accounts = lazy(() => import("./pages/Accounts").then((m) => ({ default: m.Accounts })));
 const Friends = lazy(() => import("./pages/Friends").then((m) => ({ default: m.Friends })));
-const Cosmetics = lazy(() => import("./pages/Cosmetics").then((m) => ({ default: m.Cosmetics })));
 const SettingsPage = lazy(() => import("./pages/Settings").then((m) => ({ default: m.SettingsPage })));
 
 const NAV: { name: Route["name"]; label: string; icon: IconName }[] = [
@@ -28,7 +28,6 @@ const NAV: { name: Route["name"]; label: string; icon: IconName }[] = [
   { name: "discover", label: "Discover", icon: "discover" },
   { name: "friends", label: "Friends", icon: "friends" },
   { name: "accounts", label: "Accounts", icon: "user" },
-  { name: "cosmetics", label: "Cosmetics", icon: "crown" },
   { name: "settings", label: "Settings", icon: "settings" },
 ];
 
@@ -73,7 +72,7 @@ function AccountSwitcher() {
   }, [open]);
   return (
     <div ref={ref} style={{ position: "relative" }}>
-      <button className="switcher" aria-haspopup="menu" aria-expanded={open} onClick={() => (accounts.length ? setOpen(!open) : go({ name: "accounts" }))}>
+      <button className="switcher" aria-label={active ? "Switch account, " + active.username : "Add account"} aria-haspopup="menu" aria-expanded={open} onClick={() => (accounts.length ? setOpen(!open) : go({ name: "accounts" }))}>
         <Avatar account={active} small />
         <span style={{ minWidth: 0, flex: 1 }}>
           <span className="switcher-name" style={{ display: "block" }}>{active ? active.username : "No account"}</span>
@@ -107,19 +106,34 @@ function AccountSwitcher() {
 }
 
 function Rail() {
+  const [compact, setCompact] = useState(() => {
+    try { return localStorage.getItem("cairn.compactRail") === "true"; } catch { return false; }
+  });
+  const toggleRail = () => {
+    setCompact(!compact);
+    try { localStorage.setItem("cairn.compactRail", String(!compact)); } catch { /* Session only */ }
+  };
   const { route, go, instances, games, setShowSearch } = useStore();
   const recent = [...(instances ?? [])].sort((a,b) => (b.lastPlayed ?? b.created) - (a.lastPlayed ?? a.created)).slice(0, 5);
   const current = route.name === "instance" ? "library" : route.name;
   return (
-    <nav className="rail" aria-label="Main">
-      <Wordmark />
+    <nav className={compact ? "rail rail-compact" : "rail"} aria-label="Main">
+      <div className="rail-brand">
+        <Wordmark />
+        <button className="rail-toggle" onClick={toggleRail} aria-expanded={!compact}
+          title={compact ? "Expand sidebar" : "Collapse sidebar"} aria-label={compact ? "Expand sidebar" : "Collapse sidebar"}>
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+            <rect x="2" y="3" width="16" height="14" rx="2" /><path d="M8 3v14" />
+          </svg>
+        </button>
+      </div>
       <div className="nav">
-        <button className="nav-item rail-search" onClick={() => setShowSearch(true)} title="Search library (Ctrl+K)">
+        <button className="nav-item rail-search" aria-label="Search library" onClick={() => setShowSearch(true)} title="Search library (Ctrl+K)">
           <Icon name="search" size={20} />
           <span>Search</span><kbd>Ctrl K</kbd>
         </button>
         {NAV.map((n) => (
-          <button key={n.name} className={n.name === "settings" ? "nav-item nav-settings" : "nav-item"} aria-current={current === n.name ? "page" : undefined} onClick={() => go({ name: n.name } as Route)}>
+          <button key={n.name} title={n.label} aria-label={n.label} className={"nav-item nav-" + n.name} aria-current={current === n.name ? "page" : undefined} onClick={() => go({ name: n.name } as Route)}>
             <Icon name={n.icon} size={20} />
             <span>{n.label}</span>
             {n.name === "library" && instances && instances.length > 0 && <span className="nav-badge">{instances.length}</span>}
@@ -127,10 +141,10 @@ function Rail() {
         ))}
 
       </div>
-      {recent.length > 0 && <div className="rail-section">Recent</div>}
+      {recent.length > 0 && <div className="rail-section">Recent instances</div>}
       <div className="rail-recent">
         {recent.map((i) => (
-          <button key={i.id} className="nav-item" aria-current={route.name === "instance" && route.id === i.id ? "page" : undefined} onClick={() => go({ name: "instance", id: i.id })}>
+          <button key={i.id} title={i.name} aria-label={i.name} className="nav-item" aria-current={route.name === "instance" && route.id === i.id ? "page" : undefined} onClick={() => go({ name: "instance", id: i.id })}>
             <InstanceIcon name={i.name} src={i.iconPath} small />
             <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>{i.name}</span>
             {games[i.id] && games[i.id].state !== "exited" && <span className="chip chip-moss" style={{ height: 20 }}>{games[i.id].state === "running" ? "Running" : "Starting"}</span>}
@@ -191,7 +205,6 @@ function Pages() {
           {route.name === "discover" && <Discover instanceId={route.instanceId} initialType={route.projectType} openProject={route.projectId} initialQuery={route.query} />}
           {route.name === "friends" && <Friends />}
           {route.name === "accounts" && <Accounts />}
-          {route.name === "cosmetics" && <Cosmetics />}
           {route.name === "settings" && <SettingsPage />}
           </Suspense>
         </div>
@@ -208,6 +221,7 @@ function Pages() {
 function Shell() {
   return (
     <div className="shell">
+      <WindowBar />
       <div className="app">
         <Rail />
         <Pages />

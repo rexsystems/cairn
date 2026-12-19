@@ -94,12 +94,12 @@ export function HostTab({ inst }: { inst: InstanceView }) {
   };
 
   return (
-    <div className="stack host">
-      <section className="card stack">
+    <div className="host">
+      <section className="card stack host-overview">
         <div className="row host-head">
           <div>
-            <h3>Host a server</h3>
-            <p className="small muted">A separate server folder built from this instance's version and mods. Your single-player worlds aren't touched.</p>
+            <h3><Icon name="globe" />Host a server</h3>
+            <p className="small muted">Uses this instance’s version and mods in a separate folder. Your single-player worlds stay untouched.</p>
           </div>
           <span className={`host-state host-${info.state}`} role="status">{STATE_LABEL[info.state]}</span>
         </div>
@@ -139,39 +139,43 @@ export function HostTab({ inst }: { inst: InstanceView }) {
         </section>
       )}
 
-      <section className="card stack" aria-labelledby="host-settings">
-        <h3 id="host-settings">Settings</h3>
-        <div className="host-grid">
-          <label className="field"><span>Port</span><input className="input" type="number" min={1024} max={65535} value={form.port} onChange={(e) => set("port", Number(e.target.value))} /></label>
-          <label className="field"><span>Memory (MB)</span><input className="input" type="number" min={512} step={512} value={form.memoryMb} onChange={(e) => set("memoryMb", Number(e.target.value))} /></label>
-          <label className="field"><span>Max players</span><input className="input" type="number" min={1} max={200} value={form.maxPlayers} onChange={(e) => set("maxPlayers", Number(e.target.value))} /></label>
-          <label className="field"><span>Message of the day</span><input className="input" maxLength={120} value={form.motd} onChange={(e) => set("motd", e.target.value)} /></label>
+      <div className="host-workspace">
+        <section className="card stack" aria-labelledby="host-settings">
+          <h3 id="host-settings"><Icon name="settings" />Server settings</h3>
+          <div className="host-grid">
+            <label className="field"><span>Port</span><input className="input" type="number" min={1024} max={65535} value={form.port} onChange={(e) => set("port", Number(e.target.value))} /></label>
+            <label className="field"><span>Memory (MB)</span><input className="input" type="number" min={512} step={512} value={form.memoryMb} onChange={(e) => set("memoryMb", Number(e.target.value))} /></label>
+            <label className="field"><span>Max players</span><input className="input" type="number" min={1} max={200} value={form.maxPlayers} onChange={(e) => set("maxPlayers", Number(e.target.value))} /></label>
+            <label className="field"><span>Message of the day</span><input className="input" maxLength={120} value={form.motd} onChange={(e) => set("motd", e.target.value)} /></label>
+          </div>
+          <Switch checked={form.onlineMode} onChange={(v) => set("onlineMode", v)} label="Check accounts with Mojang (online mode)" />
+          {!form.onlineMode && <p className="small muted">Anyone can join with any name while this is off. Keep it on unless every player uses an offline account.</p>}
+          <Switch checked={form.lan} onChange={(v) => set("lan", v)} label="Let devices on my network join" />
+          <div><button className="btn btn-sm" disabled={!dirty || busy} onClick={save}>Save settings</button></div>
+        </section>
+
+        <div className="host-access">
+          <section className="card stack" aria-labelledby="host-join">
+            <h3 id="host-join"><Icon name="friends" />How to join</h3>
+            <p className="small">On this computer: <code className="mono">localhost:{info.config.port}</code></p>
+            {info.config.lan ? (
+              <p className="small">
+                On your network: <code className="mono">{info.lanAddress ?? "this computer's IP"}:{info.config.port}</code>. Your system may ask whether Java can accept connections.
+              </p>
+            ) : (
+              <p className="small muted">The server only listens on this computer. Turn on network access in server settings, or use a playit.gg tunnel below.</p>
+            )}
+            <p className="small muted">Cairn never opens ports on your router.</p>
+            {live && <div><button className="btn btn-sm" onClick={() => setInviting(true)}><Icon name="friends" size={14} />Invite friends</button></div>}
+          </section>
+
+          <PlayitPanel port={info.config.port} />
         </div>
-        <Switch checked={form.onlineMode} onChange={(v) => set("onlineMode", v)} label="Check accounts with Mojang (online mode)" />
-        {!form.onlineMode && <p className="small muted">Anyone can join with any name while this is off. Keep it on unless every player uses an offline account.</p>}
-        <Switch checked={form.lan} onChange={(v) => set("lan", v)} label="Let devices on my network join" />
-        <div><button className="btn btn-sm" disabled={!dirty || busy} onClick={save}>Save settings</button></div>
-      </section>
-
-      <section className="card stack" aria-labelledby="host-join">
-        <h3 id="host-join">How to join</h3>
-        <p className="small">On this computer: <code className="mono">localhost:{info.config.port}</code></p>
-        {info.config.lan ? (
-          <p className="small">
-            On your network: <code className="mono">{info.lanAddress ?? "this computer's IP"}:{info.config.port}</code>. Your system may ask whether Java can accept connections.
-          </p>
-        ) : (
-          <p className="small muted">The server only listens on this computer. Turn on network access above, or use a playit.gg tunnel below.</p>
-        )}
-        <p className="small muted">Cairn never opens ports on your router.</p>
-        {live && <div><button className="btn btn-sm" onClick={() => setInviting(true)}><Icon name="friends" size={14} />Invite friends</button></div>}
-      </section>
-
-      <PlayitPanel port={info.config.port} />
+      </div>
       {inviting && <InviteDialog id={id} name={inst.name} onClose={() => setInviting(false)} />}
 
       <section className="card stack" aria-labelledby="host-console">
-        <h3 id="host-console">Console</h3>
+        <h3 id="host-console"><Icon name="log" />Console</h3>
         <pre ref={logRef} className="log-view host-log" aria-live="off">{lines.length ? lines.join("\n") : "The server log shows up here."}</pre>
         <form className="row" onSubmit={(e) => { e.preventDefault(); send(); }}>
           <input className="input mono host-cmd" aria-label="Server command" placeholder={live ? "say hello, op Steve, whitelist add Alex..." : "Start the server to send commands"} disabled={!live} value={cmd} onChange={(e) => setCmd(e.target.value)} />

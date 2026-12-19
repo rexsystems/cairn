@@ -185,7 +185,7 @@ export function SettingsPage() {
           </label>
           <small className="muted">Used to import CurseForge modpack zips. Official builds include a key; one set here takes priority. Get your own at console.curseforge.com.</small>
           <label className="field">
-            <span>Cosmetics server</span>
+            <span>Friends server</span>
             <input
               className="input mono"
               type="url"
@@ -202,7 +202,7 @@ export function SettingsPage() {
               }}
             />
           </label>
-          <small className="muted">Leave empty to use cairn-cosmetics.694206767.xyz, or enter your own HTTPS backend. Cairn Client uses the same server for cosmetics and friends.</small>
+          <small className="muted">Leave empty to use cairn-cosmetics.694206767.xyz, or enter your own HTTPS backend. Cairn Client uses this server for friends.</small>
         </section>
 
         <section className="panel settings-section" aria-labelledby="s-game" hidden={section !== "game"}>
