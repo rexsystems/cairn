@@ -228,6 +228,29 @@ jobs:
             src-tauri/target/release/bundle/appimage/*.sig
             src-tauri/target/release/bundle/latest-fragment.json
 
+  # RPM 6 (Fedora 43 and later) refuses packages without a GPG signature, and ours have none.
+  # Installed builds update with the rpm command below (src-tauri/src/app_update.rs); if it
+  # rejects this package, Fedora users can't update, so the release stops here instead.
+  verify-rpm-update:
+    needs: [build-linux]
+    runs-on: ubuntu-24.04
+    container: fedora:latest
+    steps:
+      - name: Download Linux x64 artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linux-x64
+          path: linux-x64
+
+      - name: Install with the updater's rpm command
+        run: |
+          RPM=$(find linux-x64 -name '*.rpm' | head -n1)
+          test -n "$RPM"
+          rpm --version
+          echo "package verify level: $(rpm --eval '%_pkgverify_level')"
+          rpm -U --nodeps --define '_pkgverify_level digest' "$RPM"
+          test -x /usr/bin/cairn
+
   build-macos:
     needs: [version]
     strategy:
@@ -333,7 +356,7 @@ jobs:
             ${{ steps.fragment.outputs.bundle_dir }}/latest-fragment.json
 
   publish:
-    needs: [version, build-windows, build-linux, build-macos]
+    needs: [version, build-windows, build-linux, build-macos, verify-rpm-update]
     runs-on: ubuntu-24.04
 
     steps:

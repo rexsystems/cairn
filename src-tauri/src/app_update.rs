@@ -46,9 +46,101 @@ pub async fn check(app: &AppHandle, pending: &Pending, channel: &str) -> Result<
 }
 
 pub async fn install(pending: &Pending) -> Result<()> {
-    let update = pending.0.lock().await.take().context("No update is waiting. Check for updates again.")?;
+    // Cloned, not taken: after a cancelled password prompt "Update now" must still work.
+    let update = pending.0.lock().await.clone().context("No update is waiting. Check for updates again.")?;
+    #[cfg(target_os = "linux")]
+    if let Some(package) = linux::Package::current() {
+        // download() checks the minisign signature against the pubkey in tauri.conf.json.
+        let bytes = update.download(|_, _| {}, || {}).await?;
+        return tokio::task::spawn_blocking(move || linux::install(package, &update, &bytes)).await?;
+    }
     update.download_and_install(|_, _| {}, || {}).await?;
     Ok(())
+}
+
+/// The updater plugin installs a .deb or .rpm with `pkexec`, and when that fails it asks for the
+/// password again through zenity/kdialog and then plain `sudo`. RPM 6 (Fedora 43 and later) refuses
+/// packages without a GPG signature, and ours have none, so every update asked for the password
+/// twice and still failed. Here the package is installed with a single prompt, and rpm checks its
+/// digests but not the GPG signature: the minisign check in `download()` already covers that.
+#[cfg(target_os = "linux")]
+mod linux {
+    use anyhow::{bail, Context, Result};
+    use std::process::Command;
+    use tauri::utils::config::BundleType;
+    use tauri_plugin_updater::Update;
+
+    #[derive(Clone, Copy)]
+    pub enum Package {
+        Deb,
+        Rpm,
+    }
+
+    impl Package {
+        pub fn current() -> Option<Self> {
+            match tauri::utils::platform::bundle_type()? {
+                BundleType::Deb => Some(Package::Deb),
+                BundleType::Rpm => Some(Package::Rpm),
+                _ => None,
+            }
+        }
+
+        pub(super) fn command(self, file: &std::path::Path) -> Vec<std::ffi::OsString> {
+            match self {
+                Package::Deb => vec!["dpkg".into(), "-i".into(), file.into()],
+                Package::Rpm => vec![
+                    "rpm".into(),
+                    "-U".into(),
+                    "--define".into(),
+                    "_pkgverify_level digest".into(),
+                    file.into(),
+                ],
+            }
+        }
+
+        fn extension(self) -> &'static str {
+            match self {
+                Package::Deb => "deb",
+                Package::Rpm => "rpm",
+            }
+        }
+    }
+
+    pub fn install(package: Package, update: &Update, bytes: &[u8]) -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("cairn-update-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).context("creating a folder for the update")?;
+        let file = dir.join(format!("cairn-{}.{}", update.version, package.extension()));
+        std::fs::write(&file, bytes).context("saving the update package")?;
+        let result = run_pkexec(package, &file, update, bytes);
+        let _ = std::fs::remove_dir_all(&dir);
+        result
+    }
+
+    fn run_pkexec(package: Package, file: &std::path::Path, update: &Update, bytes: &[u8]) -> Result<()> {
+        let out = match Command::new("pkexec").args(package.command(file)).output() {
+            Ok(out) => out,
+            // No polkit agent binary: let the plugin try its zenity/sudo route instead.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                update.install(bytes)?;
+                return Ok(());
+            }
+            Err(e) => return Err(e).context("starting pkexec"),
+        };
+        match out.status.code() {
+            Some(0) => Ok(()),
+            // pkexec: 126 when the password dialog is dismissed, 127 when authorization fails.
+            Some(126) => bail!("Update cancelled. Cairn needs your password to install it."),
+            Some(127) => bail!("Update not installed: authorization failed."),
+            _ => {
+                let log = String::from_utf8_lossy(&out.stderr);
+                let log = log.trim();
+                if log.is_empty() {
+                    bail!("Update not installed: the package manager exited with {}.", out.status);
+                }
+                bail!("Update not installed: {log}");
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -60,5 +152,14 @@ mod tests {
         assert_eq!(conf["plugins"]["updater"]["endpoints"][0], super::endpoint("stable"));
         assert_eq!(super::endpoint("anything-else"), super::endpoint("stable"));
         assert!(super::endpoint("beta").ends_with("/beta/latest.json"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn rpm_updates_check_digests_but_not_the_missing_gpg_signature() {
+        // release.yml's verify-rpm-update job installs the package with this same command.
+        let args = super::linux::Package::Rpm.command(std::path::Path::new("/tmp/cairn.rpm"));
+        let args: Vec<_> = args.iter().map(|a| a.to_str().unwrap()).collect();
+        assert_eq!(args, ["rpm", "-U", "--define", "_pkgverify_level digest", "/tmp/cairn.rpm"]);
     }
 }
