@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, type JavaInstall, type Settings } from "../api";
 import { useStore } from "../store";
 import { Icon } from "../components/Icon";
@@ -47,6 +48,12 @@ export function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [updateBusy, setUpdateBusy] = useState(false);
   const [updateNote, setUpdateNote] = useState<string | null>(null);
+  const ownTitleBar = info?.os === "windows" || info?.os === "linux";
+  const [decorated, setDecorated] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!ownTitleBar) return;
+    getCurrentWindow().isDecorated().then(setDecorated).catch(() => setDecorated(null));
+  }, [ownTitleBar]);
 
   useEffect(() => {
     if (settings && !form) {
@@ -74,6 +81,7 @@ export function SettingsPage() {
     || formWithEnv.discordRpc !== settings.discordRpc
     || formWithEnv.discordShowInstance !== settings.discordShowInstance
     || formWithEnv.gamepadNav !== settings.gamepadNav
+    || formWithEnv.systemTitleBar !== settings.systemTitleBar
     || formWithEnv.telemetryEnabled !== settings.telemetryEnabled
     || formWithEnv.crashReportsEnabled !== settings.crashReportsEnabled
     || (formWithEnv.curseforgeApiKey ?? "") !== (settings.curseforgeApiKey ?? "")
@@ -147,6 +155,22 @@ export function SettingsPage() {
           <small className="muted">Turns off shadows and animations and draws the 3D skin at lower quality. Try it if Cairn feels slow.</small>
           <Switch checked={form.hideOnLaunch} onChange={(v) => set("hideOnLaunch", v)} label="Hide Cairn while the game runs" />
           <Switch checked={form.gamepadNav} onChange={(v) => instant("gamepadNav", v)} label="Gamepad navigation in the launcher" />
+          {ownTitleBar && (
+            <>
+              <Switch checked={!!form.systemTitleBar} onChange={(v) => instant("systemTitleBar", v)} label="Use the system title bar" />
+              <small className="muted">
+                Lets your desktop draw the window frame instead of Cairn. Turn it on if your desktop still adds its own bar above Cairn's.
+              </small>
+              {decorated !== null && !!form.systemTitleBar !== decorated && (
+                <div className="row">
+                  <small className="muted">Restart Cairn to switch title bars.</small>
+                  <button className="btn btn-sm" onClick={() => api.relaunch().catch((e) => toast(String(e), true))}>
+                    <Icon name="update" size={14} />Restart now
+                  </button>
+                </div>
+              )}
+            </>
+          )}
         </section>
 
         <section className="panel settings-section" aria-labelledby="s-privacy" hidden={section !== "privacy"}>

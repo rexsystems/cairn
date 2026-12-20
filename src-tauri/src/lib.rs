@@ -109,6 +109,25 @@ fn app_info(state: State<AppState>) -> AppInfo {
     }
 }
 
+/// The system draws the title bar on macOS (traffic lights), or when the user asks for it.
+/// Otherwise Cairn draws its own bar (WindowBar.tsx) and the window has no system frame.
+fn wants_system_title_bar(os: &str, settings: &Settings) -> bool {
+    os == "osx" || settings.system_title_bar
+}
+
+/// Creates the main window with its decorations decided up front. Turning decorations off
+/// after the window is shown does not work on Wayland: KDE and other compositors keep their
+/// own title bar, so Linux ended up with two. GTK only asks for client-side decorations
+/// when the window is created without them.
+fn create_main_window(app: &tauri::App, settings: &Settings) -> tauri::Result<()> {
+    let Some(mut config) = app.config().app.windows.iter().find(|w| w.label == "main").cloned() else {
+        return Err(tauri::Error::WindowNotFound);
+    };
+    config.decorations = wants_system_title_bar(mc::rules::os_name(), settings);
+    tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.build()?;
+    Ok(())
+}
+
 #[tauri::command(async)]
 fn get_settings(state: State<AppState>) -> Settings {
     Settings::load(&state.paths.settings_file())
@@ -1623,6 +1642,7 @@ pub fn run() {
                 let _ = handle.emit("discord-event", ev);
             });
             let settings = Settings::load(&settings_file);
+            create_main_window(app, &settings)?;
             let discord_opts = discord::Options::from_settings(&settings);
             if discord_opts.enabled {
                 let app_id = discord_opts.app_id.clone();
@@ -1673,4 +1693,33 @@ pub fn run() {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod window_chrome_tests {
+    use super::*;
+
+    #[test]
+    fn cairn_draws_the_title_bar_on_windows_and_linux_by_default() {
+        let s = Settings::default();
+        assert!(!wants_system_title_bar("linux", &s));
+        assert!(!wants_system_title_bar("windows", &s));
+        assert!(wants_system_title_bar("osx", &s));
+    }
+
+    #[test]
+    fn system_title_bar_setting_restores_native_decorations() {
+        let s = Settings { system_title_bar: true, ..Settings::default() };
+        assert!(wants_system_title_bar("linux", &s));
+        assert!(wants_system_title_bar("windows", &s));
+    }
+
+    #[test]
+    fn main_window_is_created_by_setup() {
+        let conf: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let main = &conf["app"]["windows"][0];
+        assert_eq!(main["label"], "main");
+        // Created in create_main_window so decorations are set before the window is mapped.
+        assert_eq!(main["create"], false);
+    }
 }

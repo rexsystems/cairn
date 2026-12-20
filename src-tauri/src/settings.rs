@@ -47,6 +47,9 @@ pub struct Settings {
     pub update_channel: String,
     /// Move focus with a gamepad in the launcher UI.
     pub gamepad_nav: bool,
+    /// Windows and Linux: let the system draw the title bar instead of Cairn's own.
+    /// Read when the window is created, so a change applies after a restart.
+    pub system_title_bar: bool,
     /// Anonymous usage events (Umami). Only sent once the user has answered the privacy prompt.
     pub telemetry_enabled: bool,
     /// Crash and error reports (GlitchTip). Same consent rule as telemetry.
@@ -83,6 +86,7 @@ impl Default for Settings {
             discord_app_id: String::new(),
             update_channel: "stable".into(),
             gamepad_nav: true,
+            system_title_bar: false,
             telemetry_enabled: false,
             crash_reports_enabled: false,
             privacy_prompt_answered: false,

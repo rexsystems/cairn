@@ -61,6 +61,8 @@ export interface Settings {
   discordAppId?: string;
   updateChannel: UpdateChannel;
   gamepadNav: boolean;
+  /** Windows and Linux: system title bar instead of Cairn's own. Applies after a restart. */
+  systemTitleBar: boolean;
   telemetryEnabled: boolean;
   crashReportsEnabled: boolean;
   privacyPromptAnswered: boolean;

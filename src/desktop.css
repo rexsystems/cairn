@@ -56,6 +56,20 @@
   stroke: currentColor;
   stroke-width: 1.4;
 }
+.window-bar[data-inactive] .window-drag,
+.window-bar[data-inactive] button:not(:hover) {
+  opacity: 0.55;
+}
+/* Frameless Linux window: the compositor draws no border, so draw a hairline one. */
+html[data-frame="custom"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  border: 1px solid var(--line-strong);
+  opacity: 0.5;
+  pointer-events: none;
+  z-index: 2147483647;
+}
 .shell:has(.window-bar) .modal-backdrop {
   top: 36px;
   padding: 12px;

@@ -7,6 +7,7 @@ ships as `X.Y.Z+N` (build N of X.Y.Z); `npm run bump -- X.Y.Z` starts a new vers
 ## [Unreleased]
 
 ### Added
+- **Use the system title bar** under Settings → Appearance (Windows and Linux), for desktops that insist on drawing their own frame.
 - Expanded the in-game module catalog to seventy modules with shared settings APIs for vitals, combat HUDs, world readouts and visual/control toggles (FOV, brightness, title tweaker, reconnect, perspective, waypoints and more).
 - Reach HUD showing eye-to-hit distance for the current block or entity target.
 - Block Indicator HUD with the real target block's localized name and native item icon, and shared HUD height/padding controls.
@@ -48,6 +49,7 @@ ships as `X.Y.Z+N` (build N of X.Y.Z); `npm run bump -- X.Y.Z` starts a new vers
 - File and network commands run off the main thread, progress events are throttled and live logs are batched, so the window stays responsive during installs and while the game runs (most noticeable on Windows).
 
 ### Fixed
+- Linux showed two title bars (the desktop's and Cairn's), most visibly on KDE Plasma under Wayland. The window now opens frameless from the start, keeps drag, double-click to maximize and edge resizing, gets a hairline border, and dims its bar when unfocused.
 - Launcher updates on Fedora 43 and later: the .rpm installs after one password prompt. RPM 6 refused the unsigned package, so the updater asked for the password twice and then failed.
 - Horizon installs the current Nightly again (Horizon stopped publishing `vX.Y.Z` releases on 2026-10-28) and moves to each new Nightly on launch. Prepared resources carry over when the new version's `horizon-prepare --check` accepts them; otherwise they are prepared again. Older installed versions are removed after a successful launch setup.
 - Right Shift closes the client interface directly instead of opening another menu; Forge no longer handles the same key twice when returning to the title screen.
