@@ -5,6 +5,7 @@ import { Icon } from "../../components/Icon";
 import { Select, Switch } from "../../components/ui";
 import { loaderLabel } from "../../format";
 import { CAIRN_CLIENT_SUMMARY, cairnClientSupported } from "../../lib/cairnClient";
+import { VersionChangeDialog } from "../../components/ModUpdates";
 
 export function OptionsTab({ inst, onSaved }: { inst: InstanceView; onSaved: (i: InstanceView) => void }) {
   const { toast, settings, requestInstall } = useStore();
@@ -14,6 +15,7 @@ export function OptionsTab({ inst, onSaved }: { inst: InstanceView; onSaved: (i:
   const [versions, setVersions] = useState<McVersion[]>([]);
   const [lvs, setLvs] = useState<LoaderVersion[] | null>(null);
   const [saving, setSaving] = useState(false);
+  const [switched, setSwitched] = useState<InstanceView | null>(null);
   useEffect(() => { api.mcVersions().then((v) => setVersions(v.filter((x) => x.type === "release" || x.id === inst.mcVersion))).catch(() => {}); }, [inst.mcVersion]);
   useEffect(() => {
     if (form.loader === "vanilla") { setLvs([]); return; }
@@ -25,10 +27,20 @@ export function OptionsTab({ inst, onSaved }: { inst: InstanceView; onSaved: (i:
   const cairnSupported = cairnClientSupported(form.loader, form.mcVersion, form.useHorizon);
   const save = async () => {
     setSaving(true);
-    try { const i = await api.updateInstance(form); onSaved(i); setForm(i); toast("Saved instance options"); } catch (e) { toast(String(e), true); } finally { setSaving(false); }
+    try {
+      const i = await api.updateInstance(form);
+      onSaved(i); setForm(i); toast("Saved instance options");
+      // A new Minecraft version or loader: offer to move the mods and say which have nothing for it.
+      if ((i.mcVersion !== inst.mcVersion || i.loader !== inst.loader) && i.loader !== "vanilla" && i.modCount > 0) setSwitched(i);
+    } catch (e) { toast(String(e), true); } finally { setSaving(false); }
   };
   return (
     <div className="instance-options">
+      {switched && (
+        <VersionChangeDialog instanceId={switched.id} name={switched.name} mcVersion={switched.mcVersion} loader={switched.loader}
+          onClose={() => setSwitched(null)}
+          onChanged={() => { api.getInstance(switched.id).then((i) => { onSaved(i); setForm(i); }).catch(() => {}); }} />
+      )}
       <div className="options-general">
         <section className="panel settings-section">
           <header><h2>General</h2></header>

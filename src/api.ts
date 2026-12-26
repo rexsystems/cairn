@@ -104,6 +104,13 @@ export interface UpdateInfo {
   currentVersion: string; newVersion: string; newVersionId: string;
   source: ContentSource;
 }
+/** An installed mod with no version for the instance's Minecraft version and loader. */
+export interface NoVersion {
+  kind: ContentKind; fileName: string; title: string; icon?: string | null; projectId: string;
+  currentVersion: string; source: ContentSource;
+}
+export interface UpdateCheck { updates: UpdateInfo[]; noVersion: NoVersion[] }
+export interface UpdateResult { updated: number; problems: { title: string; message: string }[] }
 
 export type ContentSource = "modrinth" | "curseforge";
 
@@ -306,8 +313,8 @@ export const api = {
   listBundledHorizonMods: () => invoke<BundledHorizonMod[]>("list_bundled_horizon_mods"),
   installBundledHorizonMod: (id: string, sampleId: string) => invoke<HorizonModItem>("install_bundled_horizon_mod", { id, sampleId }),
   installedProjects: (id: string) => invoke<string[]>("installed_projects", { id }),
-  checkUpdates: (id: string) => invoke<UpdateInfo[]>("check_updates", { id }),
-  applyUpdates: (id: string, updates: UpdateInfo[]) => invoke<number>("apply_updates", { id, updates }),
+  checkUpdates: (id: string) => invoke<UpdateCheck>("check_updates", { id }),
+  applyUpdates: (id: string, updates: UpdateInfo[]) => invoke<UpdateResult>("apply_updates", { id, updates }),
   listWorlds: (id: string) => invoke<World[]>("list_worlds", { id }),
   listServers: (id: string) => invoke<ServerEntry[]>("list_servers", { id }),
   saveServers: (id: string, serversList: ServerEntry[]) => invoke<void>("save_servers", { id, serversList }),

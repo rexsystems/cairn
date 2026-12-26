@@ -689,10 +689,16 @@ pub async fn install_modpack_project(paths: &Paths, project_id: &str, file_id: O
 }
 
 /// Newer files for CurseForge-installed content. CurseForge file ids only grow, so a
-/// higher id than the installed one is newer.
-pub async fn check_updates(paths: &Paths, inst: &Instance) -> Result<Vec<crate::modrinth::UpdateInfo>> {
+/// higher id than the installed one is newer. Mods with no file at all for the
+/// instance's Minecraft version and loader are listed in `no_version`.
+pub async fn check_updates(paths: &Paths, inst: &Instance) -> Result<crate::modrinth::UpdateCheck> {
     use crate::deps::Repo as _;
+    use crate::modrinth::{NoVersion, UpdateCheck, UpdateInfo};
     use futures::StreamExt;
+    enum Found {
+        Update(UpdateInfo),
+        Missing(NoVersion),
+    }
     let dir = inst.dir(paths);
     let index = crate::content::ContentIndex::load(&dir);
     let entries: Vec<(String, crate::content::ContentMeta, String)> = index
@@ -706,36 +712,52 @@ pub async fn check_updates(paths: &Paths, inst: &Instance) -> Result<Vec<crate::
         })
         .collect();
     if entries.is_empty() {
-        return Ok(vec![]);
+        return Ok(UpdateCheck::default());
     }
     let repo = Repo::new()?;
     let target = crate::deps::Target::of(inst);
     let repo = &repo;
     let target = &target;
-    let mut out: Vec<crate::modrinth::UpdateInfo> = futures::stream::iter(entries)
+    let found: Vec<Found> = futures::stream::iter(entries)
         .map(|(key, meta, name)| async move {
             let pid = meta.project_id.clone()?;
             let info = repo.project(&pid).await.ok()?;
-            let c = repo.pick(&info, target).await.ok()??;
+            let kind = key.split('/').next().unwrap_or("mods").to_string();
+            let current_version = meta.version_number.clone().unwrap_or_else(|| "installed".into());
+            let Some(c) = repo.pick(&info, target).await.ok()? else {
+                // Only loaded mods are worth a warning; packs usually work across versions.
+                return (kind == "mods" && !name.ends_with(".disabled")).then(|| {
+                    Found::Missing(NoVersion { kind, file_name: name, title: info.title.clone(), icon: info.icon.clone(), project_id: pid, current_version, source: "curseforge".into() })
+                });
+            };
             let cur: u64 = meta.version_id.as_deref().and_then(|v| v.parse().ok()).unwrap_or(0);
             let new: u64 = c.version_id.parse().ok()?;
-            (new > cur).then(|| crate::modrinth::UpdateInfo {
-                kind: key.split('/').next().unwrap_or("mods").into(),
-                file_name: name,
-                title: info.title.clone(),
-                icon: info.icon.clone(),
-                project_id: pid,
-                current_version: meta.version_number.clone().unwrap_or_else(|| "installed".into()),
-                new_version: c.version_number.clone(),
-                new_version_id: c.version_id.clone(),
-                source: "curseforge".into(),
+            (new > cur).then(|| {
+                Found::Update(UpdateInfo {
+                    kind,
+                    file_name: name,
+                    title: info.title.clone(),
+                    icon: info.icon.clone(),
+                    project_id: pid,
+                    current_version,
+                    new_version: c.version_number.clone(),
+                    new_version_id: c.version_id.clone(),
+                    source: "curseforge".into(),
+                })
             })
         })
         .buffer_unordered(8)
         .filter_map(|x| async { x })
         .collect()
         .await;
-    out.sort_by_key(|a| a.title.to_lowercase());
+    let mut out = UpdateCheck::default();
+    for f in found {
+        match f {
+            Found::Update(u) => out.updates.push(u),
+            Found::Missing(m) => out.no_version.push(m),
+        }
+    }
+    out.sort();
     Ok(out)
 }
 

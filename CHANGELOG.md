@@ -7,6 +7,9 @@ ships as `X.Y.Z+N` (build N of X.Y.Z); `npm run bump -- X.Y.Z` starts a new vers
 ## [Unreleased]
 
 ### Added
+- Hide an instance from **Recent instances** in the sidebar with the × on its row. It comes back when you play it, and **Show N hidden** brings them all back.
+- Changing an instance's Minecraft version or loader offers to move its content to builds for the new version and lists the mods that have none, with a button to disable them.
+- **Check for updates** also lists mods with no version for the instance's Minecraft version and loader, and marks them in the list.
 - **Use the system title bar** under Settings → Appearance (Windows and Linux), for desktops that insist on drawing their own frame.
 - Expanded the in-game module catalog to seventy modules with shared settings APIs for vitals, combat HUDs, world readouts and visual/control toggles (FOV, brightness, title tweaker, reconnect, perspective, waypoints and more).
 - Reach HUD showing eye-to-hit distance for the current block or entity target.
@@ -37,6 +40,7 @@ ships as `X.Y.Z+N` (build N of X.Y.Z); `npm run bump -- X.Y.Z` starts a new vers
 - A **Friends** page lists the people you played with, with Invite again and Join again.
 
 ### Changed
+- Updating content no longer stops when one update needs a dependency that has no version for this Minecraft version. The rest goes ahead and the missing dependencies are listed.
 - Forge capes apply on `RenderPlayerEvent.Pre` instead of every client tick; nametag badges lift with below-name scoreboard lines on Forge and skip the score pass on Fabric so the logo stays on the name.
 - HUDs default to neutral backgrounds without colored accent edges; old default colors migrate while custom colors remain available.
 - Cosmetic equipping is available in Minecraft; the launcher retains catalog previews and custom cape upload.

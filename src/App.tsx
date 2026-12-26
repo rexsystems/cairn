@@ -14,6 +14,7 @@ import { UpdateBanner } from "./components/UpdateBanner";
 import { InstallDialog } from "./components/InstallDialog";
 import { PreLaunchDialog } from "./components/PreLaunchDialog";
 import { DiscordJoin } from "./components/DiscordJoin";
+import { hideRecent, loadHiddenRecent, pruneHiddenRecent, recentInstances, saveHiddenRecent, type HiddenRecent } from "./lib/recent";
 
 // Loaded on first visit: Accounts pulls in three.js for the skin view and Discover the
 // markdown renderer, which together are most of the bundle.
@@ -113,8 +114,15 @@ function Rail() {
     setCompact(!compact);
     try { localStorage.setItem("cairn.compactRail", String(!compact)); } catch { /* Session only */ }
   };
-  const { route, go, instances, games, setShowSearch } = useStore();
-  const recent = [...(instances ?? [])].sort((a,b) => (b.lastPlayed ?? b.created) - (a.lastPlayed ?? a.created)).slice(0, 5);
+  const { route, go, instances, games, setShowSearch, toast } = useStore();
+  const [hidden, setHidden] = useState<HiddenRecent>(loadHiddenRecent);
+  const updateHidden = (h: HiddenRecent) => { setHidden(h); saveHiddenRecent(h); };
+  useEffect(() => {
+    if (!instances) return;
+    const pruned = pruneHiddenRecent(instances, hidden);
+    if (Object.keys(pruned).length !== Object.keys(hidden).length) updateHidden(pruned);
+  }, [instances]);
+  const { shown: recent, hiddenCount } = recentInstances(instances ?? [], hidden);
   const current = route.name === "instance" ? "library" : route.name;
   return (
     <nav className={compact ? "rail rail-compact" : "rail"} aria-label="Main">
@@ -141,15 +149,28 @@ function Rail() {
         ))}
 
       </div>
-      {recent.length > 0 && <div className="rail-section">Recent instances</div>}
+      {(recent.length > 0 || hiddenCount > 0) && (
+        <div className="rail-section">Recent instances</div>
+      )}
       <div className="rail-recent">
         {recent.map((i) => (
-          <button key={i.id} title={i.name} aria-label={i.name} className="nav-item" aria-current={route.name === "instance" && route.id === i.id ? "page" : undefined} onClick={() => go({ name: "instance", id: i.id })}>
-            <InstanceIcon name={i.name} src={i.iconPath} small />
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>{i.name}</span>
-            {games[i.id] && games[i.id].state !== "exited" && <span className="chip chip-moss" style={{ height: 20 }}>{games[i.id].state === "running" ? "Running" : "Starting"}</span>}
-          </button>
+          <div key={i.id} className="recent-row">
+            <button title={i.name} aria-label={i.name} className="nav-item" aria-current={route.name === "instance" && route.id === i.id ? "page" : undefined} onClick={() => go({ name: "instance", id: i.id })}>
+              <InstanceIcon name={i.name} src={i.iconPath} small />
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>{i.name}</span>
+              {games[i.id] && games[i.id].state !== "exited" && <span className="chip chip-moss" style={{ height: 20 }}>{games[i.id].state === "running" ? "Running" : "Starting"}</span>}
+            </button>
+            <button className="recent-hide" aria-label={`Hide ${i.name} from recent instances`} title="Hide from recent"
+              onClick={() => { updateHidden(hideRecent(hidden, i)); toast(`Hid ${i.name} from recent instances. It comes back when you play it.`); }}>
+              <Icon name="close" size={14} />
+            </button>
+          </div>
         ))}
+        {hiddenCount > 0 && (
+          <button className="rail-unhide" onClick={() => updateHidden({})} title="Show the instances you hid here again">
+            Show {hiddenCount} hidden
+          </button>
+        )}
       </div>
       <div className="rail-bottom">
         <AccountSwitcher />

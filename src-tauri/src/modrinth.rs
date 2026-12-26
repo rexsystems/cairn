@@ -374,6 +374,71 @@ pub struct UpdateInfo {
     pub source: String,
 }
 
+/// An installed mod that has no version at all for the instance's Minecraft version and
+/// loader, so updating (or a version change) left it on the old file.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct NoVersion {
+    pub kind: String,
+    pub file_name: String,
+    pub title: String,
+    pub icon: Option<String>,
+    pub project_id: String,
+    pub current_version: String,
+    /// "modrinth" or "curseforge".
+    pub source: String,
+}
+
+/// What a check found: newer files, and mods with nothing for this version.
+#[derive(Serialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateCheck {
+    pub updates: Vec<UpdateInfo>,
+    pub no_version: Vec<NoVersion>,
+}
+
+impl UpdateCheck {
+    pub fn extend(&mut self, other: UpdateCheck) {
+        self.updates.extend(other.updates);
+        self.no_version.extend(other.no_version);
+    }
+
+    pub fn sort(&mut self) {
+        self.updates.sort_by_key(|a| a.title.to_lowercase());
+        self.no_version.sort_by_key(|a| a.title.to_lowercase());
+        self.no_version.dedup_by(|a, b| a.kind == b.kind && a.file_name == b.file_name);
+    }
+}
+
+/// Modrinth's update lookup leaves out hashes that have no version for the requested
+/// Minecraft version and loaders. Those are the mods to warn about; files Modrinth
+/// does not know at all (no project in the index) and CurseForge files are skipped,
+/// since this lookup says nothing about them.
+fn missing_mods(hashes: &HashMap<String, String>, answered: &serde_json::Map<String, Value>, index: &ContentIndex) -> Vec<NoVersion> {
+    let mut out = vec![];
+    for (hash, fname) in hashes {
+        // A disabled mod is already out of the way; only warn about ones that load.
+        if answered.contains_key(hash) || fname.ends_with(".disabled") {
+            continue;
+        }
+        let Some(meta) = index.files.get(&format!("mods/{}", base_name(fname))) else { continue };
+        if meta.source.as_deref() == Some("curseforge") {
+            continue;
+        }
+        let Some(pid) = meta.project_id.clone().filter(|p| !p.is_empty()) else { continue };
+        out.push(NoVersion {
+            kind: "mods".into(),
+            file_name: fname.clone(),
+            title: meta.title.clone().unwrap_or_else(|| base_name(fname).to_string()),
+            icon: meta.icon_url.clone(),
+            project_id: pid,
+            current_version: meta.version_number.clone().unwrap_or_else(|| "installed".into()),
+            source: "modrinth".into(),
+        });
+    }
+    out
+}
+
 fn local_hashes(dir: &Path, kind: &str) -> HashMap<String, String> {
     let mut m = HashMap::new();
     if let Ok(rd) = std::fs::read_dir(dir.join(kind)) {
@@ -452,11 +517,12 @@ pub async fn identify(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-pub async fn check_updates(paths: &Paths, inst: &Instance) -> Result<Vec<UpdateInfo>> {
+pub async fn check_updates(paths: &Paths, inst: &Instance) -> Result<UpdateCheck> {
     let dir = inst.dir(paths);
     let _ = identify(&dir).await;
     let index = ContentIndex::load(&dir);
     let mut out = vec![];
+    let mut no_version = vec![];
     for (kind, ptype) in [("mods", "mod"), ("resourcepacks", "resourcepack"), ("shaderpacks", "shader")] {
         if kind == "mods" && inst.loader == "vanilla" {
             continue;
@@ -472,6 +538,9 @@ pub async fn check_updates(paths: &Paths, inst: &Instance) -> Result<Vec<UpdateI
         }
         let latest = post_json(&format!("{API}/version_files/update"), &body).await?;
         let Some(map) = latest.as_object() else { continue };
+        if kind == "mods" {
+            no_version.extend(missing_mods(&hashes, map, &index));
+        }
         for (hash, v) in map {
             let Some(fname) = hashes.get(hash) else { continue };
             let still_same = v["files"].as_array().map(|fs| fs.iter().any(|f| f.pointer("/hashes/sha1").and_then(|x| x.as_str()) == Some(hash.as_str()))).unwrap_or(true);
@@ -495,8 +564,9 @@ pub async fn check_updates(paths: &Paths, inst: &Instance) -> Result<Vec<UpdateI
             });
         }
     }
-    out.sort_by_key(|a| a.title.to_lowercase());
-    Ok(out)
+    let mut check = UpdateCheck { updates: out, no_version };
+    check.sort();
+    Ok(check)
 }
 
 // Modpacks (.mrpack)
@@ -703,6 +773,28 @@ fn add_dir(z: &mut zip::ZipWriter<std::fs::File>, src: &Path, prefix: &str, opts
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_mods_are_known_modrinth_mods_without_an_answer() {
+        let meta = |pid: &str, source: &str| ContentMeta { project_id: Some(pid.into()), title: Some(format!("Mod {pid}")), version_number: Some("1.0".into()), source: Some(source.into()), ..Default::default() };
+        let mut index = ContentIndex::default();
+        index.files.insert("mods/a.jar".into(), meta("AAAAAAAA", "modrinth"));
+        index.files.insert("mods/b.jar".into(), meta("BBBBBBBB", "modrinth"));
+        index.files.insert("mods/c.jar".into(), meta("CCCCCCCC", "curseforge"));
+        index.files.insert("mods/d.jar".into(), meta("DDDDDDDD", "modrinth"));
+        let hashes: HashMap<String, String> = [("h1", "a.jar"), ("h2", "b.jar"), ("h3", "c.jar"), ("h4", "d.jar.disabled"), ("h5", "unknown.jar")]
+            .into_iter()
+            .map(|(h, f)| (h.to_string(), f.to_string()))
+            .collect();
+        let answered = json!({"h1": {}}).as_object().cloned().unwrap();
+        let mut got = missing_mods(&hashes, &answered, &index);
+        got.sort_by(|a, b| a.file_name.cmp(&b.file_name));
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].file_name, "b.jar");
+        assert_eq!(got[0].title, "Mod BBBBBBBB");
+        assert_eq!(got[0].current_version, "1.0");
+        assert_eq!(got[0].source, "modrinth");
+    }
 
     #[test]
     fn id_vs_slug() {

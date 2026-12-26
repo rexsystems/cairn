@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { api, fileSrc, type CompatReport, type ContentItem, type ContentKind, type InstanceView, type UpdateInfo } from "../../api";
+import { api, fileSrc, type CompatReport, type ContentItem, type ContentKind, type InstanceView, type NoVersion, type UpdateInfo, type UpdateResult } from "../../api";
 import { useStore } from "../../store";
 import { Icon } from "../../components/Icon";
 import { EmptyState, ErrorState, Loading } from "../../components/ui";
 import { CompatIssues } from "../../components/CompatIssues";
 import { ManualDownloads } from "../../components/ManualDownloads";
+import { NoVersionNotice, UpdateProblems, targetLabel } from "../../components/ModUpdates";
 import { bytes } from "../../format";
 import { KIND_FOLDER, KIND_LABEL, KIND_TYPE } from "./kinds";
 
@@ -19,6 +20,8 @@ export function ContentTab({ inst, onChange }: { inst: InstanceView; onChange: (
   const [q, setQ] = useState("");
   const [visible, setVisible] = useState(CONTENT_PAGE);
   const [updates, setUpdates] = useState<UpdateInfo[] | null>(null);
+  const [noVersion, setNoVersion] = useState<NoVersion[]>([]);
+  const [problems, setProblems] = useState<UpdateResult["problems"]>([]);
   const [checking, setChecking] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -40,6 +43,7 @@ export function ContentTab({ inst, onChange }: { inst: InstanceView; onChange: (
   const filtered = (items ?? []).filter((i) => !q.trim() || i.title.toLowerCase().includes(q.toLowerCase()) || i.fileName.toLowerCase().includes(q.toLowerCase()));
   const shown = filtered.slice(0, visible);
   const updatesFor = new Map((updates ?? []).map((u) => [u.fileName, u]));
+  const missingFor = new Set(noVersion.map((m) => m.fileName));
 
   const toggle = async (it: ContentItem) => {
     try { await api.toggleContent(inst.id, kind, it.fileName); load(); } catch (e) { toast(String(e), true); }
@@ -68,17 +72,22 @@ export function ContentTab({ inst, onChange }: { inst: InstanceView; onChange: (
   const check = async () => {
     setChecking(true);
     try {
-      const u = await api.checkUpdates(inst.id);
+      const { updates: u, noVersion: missing } = await api.checkUpdates(inst.id);
       setUpdates(u);
+      setNoVersion(missing);
+      setProblems([]);
       load();
-      toast(u.length ? `${u.length} ${u.length === 1 ? "update" : "updates"} available` : "Everything is up to date");
+      const parts = [u.length ? `${u.length} ${u.length === 1 ? "update" : "updates"} available` : "Everything that can be updated is up to date"];
+      if (missing.length) parts.push(`${missing.length} ${missing.length === 1 ? "mod has" : "mods have"} no version for ${inst.mcVersion}`);
+      toast(parts.join(". "));
     } catch (e) { toast(String(e), true); } finally { setChecking(false); }
   };
   const applyAll = async (list: UpdateInfo[]) => {
     setUpdating(true);
     try {
-      const n = await api.applyUpdates(inst.id, list);
-      toast(`Updated ${n} ${n === 1 ? "file" : "files"}`);
+      const { updated: n, problems: p } = await api.applyUpdates(inst.id, list);
+      setProblems(p);
+      toast(`Updated ${n} ${n === 1 ? "file" : "files"}${p.length ? `, ${p.length} ${p.length === 1 ? "dependency" : "dependencies"} could not come along` : ""}`);
       setUpdates((u) => (u ?? []).filter((x) => !list.includes(x)));
       load();
       if (report) void scan(true);
@@ -131,6 +140,10 @@ export function ContentTab({ inst, onChange }: { inst: InstanceView; onChange: (
         </div>
       )}
 
+      <UpdateProblems problems={problems} />
+      <NoVersionNotice instanceId={inst.id} target={targetLabel(inst.mcVersion, inst.loader)} mods={noVersion}
+        onDisabled={(gone) => { setNoVersion((m) => m.filter((x) => !gone.includes(x))); load(); onChange(); if (report) void scan(true); }} />
+
       {error && <ErrorState title={`${KIND_LABEL[kind]} could not be listed`} error={error} onRetry={load} />}
       {!error && items === null && <Loading label={`Reading ${KIND_LABEL[kind].toLowerCase()}`} />}
       {items && items.length === 0 && (
@@ -153,6 +166,7 @@ export function ContentTab({ inst, onChange }: { inst: InstanceView; onChange: (
                     {it.title}
                     {!it.enabled && <span className="chip" style={{ marginLeft: 8 }}>Disabled</span>}
                     {up && <span className="chip chip-moss" style={{ marginLeft: 8 }}>Update: {up.newVersion}</span>}
+                    {kind === "mods" && missingFor.has(it.fileName) && <span className="chip" style={{ marginLeft: 8 }}>No version for {inst.mcVersion}</span>}
                   </div>
                   <div className="content-sub">{[it.version, it.authors && `by ${it.authors}`, it.fileName].filter(Boolean).join("  ·  ")}</div>
                 </div>

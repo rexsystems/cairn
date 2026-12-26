@@ -465,26 +465,37 @@ async fn installed_projects(state: State<'_, AppState>, id: String) -> R<Vec<Str
 }
 
 #[tauri::command]
-async fn check_updates(state: State<'_, AppState>, id: String) -> R<Vec<modrinth::UpdateInfo>> {
+async fn check_updates(state: State<'_, AppState>, id: String) -> R<modrinth::UpdateCheck> {
     let inst = instance::get(&state.paths, &id).map_err(ea)?;
     let (mr, cf) = tokio::join!(modrinth::check_updates(&state.paths, &inst), curseforge::check_updates(&state.paths, &inst));
     let mut out = mr.map_err(ea)?;
     // No CurseForge key or CurseForge down: still show Modrinth updates.
     out.extend(cf.unwrap_or_default());
-    out.sort_by_key(|a| a.title.to_lowercase());
+    out.sort();
     Ok(out)
 }
 
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct UpdateResult {
+    /// Files written or waiting in Manual downloads.
+    updated: u32,
+    /// Dependencies that could not come along (no version for this Minecraft, etc.).
+    problems: Vec<deps::Note>,
+}
+
 /// Updates go through the resolver, so new required dependencies come along and
-/// disabled files stay disabled.
+/// disabled files stay disabled. One mod's missing dependency no longer stops the
+/// rest: it is applied and reported, so a version change can move every mod that has
+/// a build and say which ones still need attention.
 #[tauri::command]
-async fn apply_updates(app: AppHandle, state: State<'_, AppState>, id: String, updates: Vec<Value>) -> R<u32> {
+async fn apply_updates(app: AppHandle, state: State<'_, AppState>, id: String, updates: Vec<Value>) -> R<UpdateResult> {
     let inst = instance::get(&state.paths, &id).map_err(ea)?;
     let task = Task::new(&app, format!("Updating content in {}", inst.name));
     let paths = state.paths.clone();
     let t2 = task.clone();
     task.run(async move {
-        let mut n = 0;
+        let mut out = UpdateResult::default();
         for src in [deps::Source::Modrinth, deps::Source::Curseforge] {
             let roots: Vec<deps::Root> = updates
                 .iter()
@@ -494,10 +505,14 @@ async fn apply_updates(app: AppHandle, state: State<'_, AppState>, id: String, u
             if roots.is_empty() {
                 continue;
             }
-            let applied = deps::install(&paths, &inst, src, &roots, false, false, &t2).await?;
-            n += (applied.installed.len() + applied.pending.len()) as u32;
+            t2.stage("Resolving dependencies", 0, 0);
+            let plan = deps::preview(&paths, &inst, src, &roots, false).await?;
+            let concurrency = Settings::load(&paths.settings_file()).concurrent_downloads.max(1);
+            let applied = deps::apply(&inst.dir(&paths), &plan, concurrency, &t2).await?;
+            out.updated += (applied.installed.len() + applied.pending.len()) as u32;
+            out.problems.extend(plan.problems);
         }
-        Ok(n)
+        Ok(out)
     })
     .await
     .map_err(ea)
