@@ -379,7 +379,7 @@ async fn launch_horizon(
         let (bin, mut hz_args, game_home) = crate::horizon::prepare_launch(
             &paths,
             &settings,
-            &inst,
+            &mut inst,
             &task,
             args.world.as_deref(),
             args.server.as_deref(),

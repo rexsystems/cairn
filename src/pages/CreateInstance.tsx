@@ -4,6 +4,7 @@ import { useStore } from "../store";
 import { Modal, Select, Switch } from "../components/ui";
 import { loaderLabel } from "../format";
 import { cairnClientSupported } from "../lib/cairnClient";
+import { horizonSupported, useHorizonMcVersion } from "../lib/horizon";
 
 const LOADERS: { id: Loader; note: string }[] = [
   { id: "vanilla", note: "No mods" },
@@ -30,7 +31,8 @@ export function CreateInstance({ onClose }: { onClose: () => void }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const horizonOk = loader === "vanilla" && mc === "26.3";
+  const horizonMc = useHorizonMcVersion();
+  const horizonOk = horizonSupported(loader, mc, horizonMc);
   const cairnOk = cairnClientSupported(loader, mc);
   useEffect(() => {
     if (!horizonOk) setUseHorizon(false);

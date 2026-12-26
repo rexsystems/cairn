@@ -174,9 +174,18 @@ fn create_instance(state: State<AppState>, inst: Instance) -> R<instance::Instan
     Ok(instance::view(&state.paths, created))
 }
 
+/// Minecraft version the installed Horizon build plays (Horizon instances must use it).
+#[tauri::command]
+fn horizon_mc_version() -> String {
+    instance::horizon_mc_version()
+}
+
 #[tauri::command(async)]
 fn update_instance(state: State<AppState>, inst: Instance) -> R<instance::InstanceView> {
     let mut cur = instance::get(&state.paths, &inst.id).map_err(ea)?;
+    // A Horizon instance still on the version an earlier Horizon played keeps Horizon on: its next
+    // Horizon launch moves it to the version Horizon plays now.
+    let horizon_kept = cur.use_horizon && cur.loader == "vanilla" && inst.loader == "vanilla" && cur.mc_version == inst.mc_version;
     if cur.mc_version != inst.mc_version || cur.loader != inst.loader || cur.loader_version != inst.loader_version {
         cur.launch_version = None;
     }
@@ -193,13 +202,14 @@ fn update_instance(state: State<AppState>, inst: Instance) -> R<instance::Instan
     cur.width = inst.width;
     cur.height = inst.height;
     cur.group = inst.group.filter(|g| !g.trim().is_empty());
-    if inst.use_horizon && !cur.horizon_allowed() {
+    let horizon_ok = cur.horizon_allowed() || horizon_kept;
+    if inst.use_horizon && !horizon_ok {
         return Err(format!(
             "Horizon only works with vanilla Minecraft {}.",
-            instance::HORIZON_MC_VERSION
+            instance::horizon_mc_version()
         ));
     }
-    cur.use_horizon = inst.use_horizon && cur.horizon_allowed();
+    cur.use_horizon = inst.use_horizon && horizon_ok;
     cur.use_cairn = inst.use_cairn;
     cairn_client::validate(&cur).map_err(ea)?;
     instance::save(&state.paths, &cur).map_err(ea)?;
@@ -1622,6 +1632,7 @@ fn shut_down_servers(app: &AppHandle) -> bool {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let paths = Paths::new();
+    horizon::init_target(&paths);
     let data_root = paths.root.clone();
     let settings_file = paths.settings_file();
     let state = AppState {
@@ -1687,7 +1698,7 @@ pub fn run() {
             list_servers, save_servers,
             backup_instance, restore_instance_backup, search_library_content,
             launch_instance, kill_instance, game_states, game_log, install_instance,
-            mc_versions, mc_version_art, loader_versions,
+            mc_versions, mc_version_art, loader_versions, horizon_mc_version,
             modrinth_search, modrinth_project, modrinth_versions, modrinth_tags, modrinth_install_modpack, modrinth_version_deps,
             plan_install, install_content, check_compat, performance_advice, apply_fix, instance_stats, analyze_crash, pending_downloads, open_manual_download, import_manual_download,
             dismiss_manual_download, curseforge_available, curseforge_search, curseforge_project, curseforge_files, curseforge_install_modpack,

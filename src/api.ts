@@ -35,7 +35,7 @@ export interface Instance {
   launchVersion?: string | null;
   launchProfiles?: LaunchProfile[];
   activeLaunchProfile?: string | null;
-  /** Launch Horizon (Rust client) instead of Java. Vanilla 26.3 only. */
+  /** Launch Horizon (Rust client) instead of Java. Vanilla only, on the version Horizon plays. */
   useHorizon?: boolean;
   useCairn?: boolean;
 }
@@ -345,6 +345,8 @@ export const api = {
   installInstance: (id: string) => invoke<void>("install_instance", { id }),
 
   mcVersions: () => invoke<McVersion[]>("mc_versions"),
+  /** Minecraft version the installed Horizon build plays. */
+  horizonMcVersion: () => invoke<string>("horizon_mc_version"),
   /** Minecraft Wiki artwork for a game version (cover when no screenshot / pack art). */
   mcVersionArt: (version: string) => invoke<string | null>("mc_version_art", { version }),
   loaderVersions: (loader: Loader, mc: string) => invoke<LoaderVersion[]>("loader_versions", { loader, mc }),

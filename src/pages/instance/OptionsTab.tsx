@@ -5,6 +5,7 @@ import { Icon } from "../../components/Icon";
 import { Select, Switch } from "../../components/ui";
 import { loaderLabel } from "../../format";
 import { CAIRN_CLIENT_SUMMARY, cairnClientSupported } from "../../lib/cairnClient";
+import { horizonSupported, useHorizonMcVersion } from "../../lib/horizon";
 import { VersionChangeDialog } from "../../components/ModUpdates";
 
 export function OptionsTab({ inst, onSaved }: { inst: InstanceView; onSaved: (i: InstanceView) => void }) {
@@ -12,6 +13,11 @@ export function OptionsTab({ inst, onSaved }: { inst: InstanceView; onSaved: (i:
   const [advice, setAdvice] = useState<PerformanceAdvice | null>(null);
   useEffect(() => { api.performanceAdvice(inst.id).then(setAdvice).catch(() => setAdvice(null)); }, [inst.id, inst.loader, inst.mcVersion]);
   const [form, setForm] = useState(inst);
+  const horizonMc = useHorizonMcVersion();
+  // A Horizon instance on the version an earlier Horizon played keeps Horizon; its next launch moves it.
+  const horizonStale = !!inst.useHorizon && inst.loader === "vanilla" && inst.mcVersion !== horizonMc;
+  const horizonFits = (loader: string, mcVersion: string) =>
+    horizonSupported(loader, mcVersion, horizonMc) || (horizonStale && loader === "vanilla" && mcVersion === inst.mcVersion);
   const [versions, setVersions] = useState<McVersion[]>([]);
   const [lvs, setLvs] = useState<LoaderVersion[] | null>(null);
   const [saving, setSaving] = useState(false);
@@ -61,7 +67,7 @@ export function OptionsTab({ inst, onSaved }: { inst: InstanceView; onSaved: (i:
                   ...f,
                   mcVersion: v,
                   loaderVersion: null,
-                  useHorizon: f.loader === "vanilla" && v === "26.3" ? f.useHorizon : false,
+                  useHorizon: horizonFits(f.loader, v) ? f.useHorizon : false,
                 }));
               }}
               options={[
@@ -83,7 +89,7 @@ export function OptionsTab({ inst, onSaved }: { inst: InstanceView; onSaved: (i:
                     ...f,
                     loader,
                     loaderVersion: null,
-                    useHorizon: loader === "vanilla" && f.mcVersion === "26.3" ? f.useHorizon : false,
+                    useHorizon: horizonFits(loader, f.mcVersion) ? f.useHorizon : false,
                   }));
                 }}
                 options={Object.entries(loaderLabel).map(([k, v]) => ({ value: k, label: v }))}
@@ -106,7 +112,8 @@ export function OptionsTab({ inst, onSaved }: { inst: InstanceView; onSaved: (i:
             )}
           </div>
           {(() => {
-            const horizonOk = form.loader === "vanilla" && form.mcVersion === "26.3";
+            const horizonOk = horizonFits(form.loader, form.mcVersion);
+            const moving = horizonOk && form.mcVersion !== horizonMc;
             return (
               <div className="field">
                 <Switch
@@ -116,9 +123,11 @@ export function OptionsTab({ inst, onSaved }: { inst: InstanceView; onSaved: (i:
                   disabled={!horizonOk}
                 />
                 <small>
-                  {horizonOk
-                    ? "Rust client instead of Java. Worlds stay here. Online-mode servers may not work yet."
-                    : "Horizon needs vanilla Minecraft 26.3."}
+                  {moving
+                    ? `Horizon now plays Minecraft ${horizonMc}. Your next Horizon launch moves this instance to ${horizonMc}.`
+                    : horizonOk
+                      ? "Rust client instead of Java. Worlds stay here. Online-mode servers may not work yet."
+                      : `Horizon needs vanilla Minecraft ${horizonMc}.`}
                 </small>
               </div>
             );

@@ -53,6 +53,7 @@ ships as `X.Y.Z+N` (build N of X.Y.Z); `npm run bump -- X.Y.Z` starts a new vers
 - File and network commands run off the main thread, progress events are throttled and live logs are batched, so the window stays responsive during installs and while the game runs (most noticeable on Windows).
 
 ### Fixed
+- Horizon plays again: preparing failed with "is not the pinned file" because Horizon moved to Minecraft 26.4.1 and Cairn still gave it the 26.3 server jar. Cairn now asks the installed Horizon build which Minecraft version and Java it needs, downloads that server jar (replacing the old one), and moves Horizon instances to the new version on their next launch.
 - Linux showed two title bars (the desktop's and Cairn's), most visibly on KDE Plasma under Wayland. The window now opens frameless from the start, keeps drag, double-click to maximize and edge resizing, gets a hairline border, and dims its bar when unfocused.
 - Launcher updates on Fedora 43 and later: the .rpm installs after one password prompt. RPM 6 refused the unsigned package, so the updater asked for the password twice and then failed.
 - Horizon installs the current Nightly again (Horizon stopped publishing `vX.Y.Z` releases on 2026-10-28) and moves to each new Nightly on launch. Prepared resources carry over when the new version's `horizon-prepare --check` accepts them; otherwise they are prepared again. Older installed versions are removed after a successful launch setup.

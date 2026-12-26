@@ -48,14 +48,33 @@ pub struct Instance {
     pub launch_version: Option<String>,
     pub launch_profiles: Vec<LaunchProfile>,
     pub active_launch_profile: Option<String>,
-    /// Launch Horizon (Rust client) instead of the Java game. Vanilla 26.3 only.
+    /// Launch Horizon (Rust client) instead of the Java game. Vanilla only, on the Minecraft
+    /// version Horizon plays ([`horizon_mc_version`]).
     pub use_horizon: bool,
     pub use_cairn: bool,
 }
 
 pub const LOADERS: [&str; 5] = ["vanilla", "fabric", "quilt", "forge", "neoforge"];
-/// Minecraft version Horizon currently targets.
-pub const HORIZON_MC_VERSION: &str = "26.3";
+/// Minecraft version Horizon plays when no installed Horizon build has said otherwise yet.
+pub const HORIZON_MC_DEFAULT: &str = "26.4.1";
+
+static HORIZON_MC: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
+
+/// Minecraft version the installed Horizon build plays. Horizon follows new Minecraft releases on
+/// its Nightly channel, so this comes from the build itself (its `research-lock.json` pins).
+pub fn horizon_mc_version() -> String {
+    HORIZON_MC
+        .read()
+        .ok()
+        .and_then(|v| v.clone())
+        .unwrap_or_else(|| HORIZON_MC_DEFAULT.to_string())
+}
+
+pub fn set_horizon_mc_version(version: &str) {
+    if let Ok(mut v) = HORIZON_MC.write() {
+        *v = Some(version.to_string());
+    }
+}
 
 impl Instance {
     pub fn dir(&self, paths: &Paths) -> PathBuf {
@@ -65,7 +84,7 @@ impl Instance {
         self.icon.as_ref().map(|i| self.dir(paths).join(i)).filter(|p| p.exists()).map(|p| p.to_string_lossy().to_string())
     }
     pub fn horizon_allowed(&self) -> bool {
-        self.loader == "vanilla" && self.mc_version == HORIZON_MC_VERSION
+        self.loader == "vanilla" && self.mc_version == horizon_mc_version()
     }
 }
 
@@ -148,8 +167,8 @@ pub fn create(paths: &Paths, mut inst: Instance) -> Result<Instance> {
     if !LOADERS.contains(&inst.loader.as_str()) {
         bail!("Unknown loader {}", inst.loader);
     }
-    if inst.use_horizon && !(inst.loader == "vanilla" && inst.mc_version == HORIZON_MC_VERSION) {
-        bail!("Horizon only works with vanilla Minecraft {HORIZON_MC_VERSION}.");
+    if inst.use_horizon && !inst.horizon_allowed() {
+        bail!("Horizon only works with vanilla Minecraft {}.", horizon_mc_version());
     }
     if !inst.horizon_allowed() {
         inst.use_horizon = false;

@@ -7,6 +7,7 @@ const api = {
   mcVersions: vi.fn(async () => []),
   loaderVersions: vi.fn(async () => []),
   updateInstance: vi.fn(async (inst: InstanceView) => inst),
+  horizonMcVersion: vi.fn(async () => "26.4.1"),
 };
 vi.mock("../../api", () => ({ api }));
 vi.mock("../../store", () => ({ useStore: () => ({ toast: vi.fn(), settings: {}, requestInstall: vi.fn() }) }));
@@ -38,4 +39,19 @@ it("does not offer an incompatible build, but allows disabling an old selection"
   cleanup();
   render(<OptionsTab inst={{ ...inst, mcVersion: "1.19.4", useCairn: true }} onSaved={vi.fn()} />);
   expect((screen.getByRole("switch", { name: "Cairn Client" }) as HTMLInputElement).disabled).toBe(false);
+});
+it("offers Horizon on the version the installed Horizon build plays", async () => {
+  api.horizonMcVersion.mockResolvedValue("26.4.1");
+  render(<OptionsTab inst={{ ...inst, loader: "vanilla", loaderVersion: null, mcVersion: "26.4.1" }} onSaved={vi.fn()} />);
+  await waitFor(() => expect((screen.getByRole("switch", { name: "Play with Horizon" }) as HTMLInputElement).disabled).toBe(false));
+  cleanup();
+  render(<OptionsTab inst={{ ...inst, loader: "vanilla", loaderVersion: null, mcVersion: "26.2" }} onSaved={vi.fn()} />);
+  await screen.findByText("Horizon needs vanilla Minecraft 26.4.1.");
+});
+it("keeps Horizon on an instance from an earlier Horizon version and says it moves", async () => {
+  api.horizonMcVersion.mockResolvedValue("26.4.1");
+  const old = { ...inst, loader: "vanilla", loaderVersion: null, mcVersion: "26.3", useHorizon: true } as InstanceView;
+  render(<OptionsTab inst={old} onSaved={vi.fn()} />);
+  await screen.findByText(/Your next Horizon launch moves this instance to 26.4.1/);
+  expect((screen.getByRole("switch", { name: "Play with Horizon" }) as HTMLInputElement).checked).toBe(true);
 });
