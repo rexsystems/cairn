@@ -71,7 +71,7 @@ public final class Cosmetics {
         String raw = System.getProperty("cairn.cosmetics.url");
         if (blank(raw)) raw = System.getenv("CAIRN_COSMETICS_URL");
         if (blank(raw)) raw = client.option("cosmetics.url", "");
-        if (blank(raw)) raw = "https://cairn-cosmetics.694206767.xyz";
+        if (blank(raw)) raw = "https://cairn-client.rexsystems.me";
         String problem = null, url = null;
         if (!blank(raw)) {
             url = normalizeUrl(raw);
@@ -173,6 +173,8 @@ public final class Cosmetics {
     }
 
     /** Adapters call this every tick; it only acts when the signed-in account changes. */
+    /** The signed-in game account's name, or null before the game reports one. */
+    public String playerName() { return name; }
     public void account(String name, String rawUuid, String accessToken) {
         String id = compactUuid(rawUuid);
         if (base == null || name == null || id == null) return;

@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(net.minecraft.client.gui.components.BossHealthOverlay.class)
 public abstract class BossOptionsMixin {
     @Shadow @Final private java.util.Map<java.util.UUID, net.minecraft.client.gui.components.LerpingBossEvent> events;
-    @Inject(method = "extractRenderState", at = @At("HEAD"))
+    @Inject(method = "render", at = @At("HEAD"))
     private void cairn$boss(CallbackInfo ci) {
         if (CairnFabricMapped.core() == null) return;
         if (events.isEmpty()) CairnFabricMapped.core().bossBar(null, 0);

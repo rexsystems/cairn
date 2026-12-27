@@ -114,8 +114,11 @@ public final class CairnClient {
         KEY_SIZE("Key size", 22, 16, 36, 2), KEY_GAP("Key spacing", 3, 1, 8, 1),
         MOUSE_KEYS("Mouse buttons", 1, 0, 1, 1), SPACE_KEY("Space bar", 1, 0, 1, 1),
         KEY_CPS("CPS on mouse keys", 1, 0, 1, 1),
-        ZOOM_FACTOR("Zoom strength", 4, 2, 10, 1), SMOOTH_ZOOM("Smooth zoom", 1, 0, 1, 1),
+        ZOOM_FACTOR("Zoom strength", 4, 2, 30, 1), SMOOTH_ZOOM("Smooth zoom", 1, 0, 1, 1),
         SCROLL_ZOOM("Scroll to adjust", 1, 0, 1, 1), ZOOM_CINEMATIC("Cinematic camera", 1, 0, 1, 1),
+        ZOOM_TOGGLE("Press to toggle (not hold)", 0, 0, 1, 1), ZOOM_SPEED("Zoom animation speed", 18, 4, 40, 1),
+        ZOOM_STEP("Scroll step %", 25, 5, 60, 5), ZOOM_MAX("Furthest scroll zoom", 50, 5, 100, 5),
+        ZOOM_VIGNETTE("Darken screen edges", 1, 0, 1, 1), ZOOM_HIDE_HUD("Hide HUD while zoomed", 0, 0, 1, 1), ZOOM_KEEP_SCROLL("Remember scroll zoom", 0, 0, 1, 1),
         AUTO_WIDTH("Fit width to text", 1, 0, 1, 1),
         CROSS_SIZE("Arm length", 4, 2, 12, 1), CROSS_GAP("Center gap", 2, 0, 8, 1),
         CROSS_THICKNESS("Thickness", 1, 1, 4, 1), CROSS_DOT("Center dot", 1, 0, 1, 1),
@@ -167,6 +170,10 @@ public final class CairnClient {
     private final CairnMenu menu;
     public final Cosmetics cosmetics;
     public final Friends friends;
+    public final Waypoints waypoints;
+    /** Buttons an adapter adds to the Waypoints page, such as the bundled world map's screens. */
+    public final Map<String, Runnable> mapActions = new LinkedHashMap<String, Runnable>();
+    public final CloudSync cloud;
     private final long sessionStart = System.nanoTime();
     private long nextCounters, nextClock;
     private int leftCps, rightCps;
@@ -188,6 +195,15 @@ public final class CairnClient {
         path = gameDir.resolve("config/cairn-client.properties");
         if (Files.exists(path)) try (InputStream stream = Files.newInputStream(path)) { config.load(stream); }
         catch (IOException e) { saveError = e.getMessage(); }
+        loadStates();
+        cosmetics = new Cosmetics(this);
+        config.setProperty("hud.style.version", "2");
+        friends = new Friends(this, cosmetics);
+        waypoints = new Waypoints(gameDir);
+        cloud = new CloudSync(this, gameDir);
+        menu = new CairnMenu(this);
+    }
+    private void loadStates() {
         for (Module module : MODULES) {
             State state = new State(); states[module.ordinal()] = state;
             state.enabled = Boolean.parseBoolean(config.getProperty(module.name() + ".enabled", String.valueOf(module.defaultEnabled)));
@@ -206,12 +222,41 @@ public final class CairnClient {
             state.placed = state.x >= 0 && state.y >= 0 && !legacyDefault(module, state.x, state.y);
             if (module == Module.CROSSHAIR) state.placed = Boolean.parseBoolean(config.getProperty("CROSSHAIR.placed", "false"));
         }
-        cosmetics = new Cosmetics(this);
-        config.setProperty("hud.style.version", "2");
-        friends = new Friends(this, cosmetics);
-        menu = new CairnMenu(this);
     }
     String option(String key, String fallback) { return config.getProperty(key, fallback); }
+    /** Stores a bookkeeping value without counting it as a settings change to sync. */
+    void setOptionQuietly(String key, String value) { quiet = true; try { setOption(key, value); } finally { quiet = false; } }
+    private boolean quiet;
+    /** Settings as properties text, without the keys that only make sense on this computer. */
+    synchronized String exportSettings() {
+        save(false);
+        StringBuilder out = new StringBuilder();
+        for (String key : new TreeSet<String>(config.stringPropertyNames())) if (!CloudSync.localKey(key)) out.append(escape(key)).append('=').append(escape(config.getProperty(key))).append('\n');
+        return out.toString();
+    }
+    private static String escape(String value) {
+        StringBuilder out = new StringBuilder();
+        for (char c : value.toCharArray()) {
+            if (c == '\\' || c == '=' || c == ':' || c == '#' || c == '!') out.append('\\').append(c);
+            else if (c == '\n') out.append("\\n"); else if (c == '\r') out.append("\\r");
+            else if (c < 32 || c > 126) out.append(String.format(Locale.ROOT, "\\u%04x", (int) c));
+            else out.append(c);
+        }
+        return out.toString();
+    }
+    /** Replaces every synced setting with the cloud's copy and reloads modules in place. */
+    synchronized void importSettings(String text) throws IOException {
+        Properties remote = new Properties();
+        remote.load(new StringReader(text));
+        for (String key : new ArrayList<String>(config.stringPropertyNames())) if (!CloudSync.localKey(key)) config.remove(key);
+        for (String key : remote.stringPropertyNames()) if (!CloudSync.localKey(key)) config.setProperty(key, remote.getProperty(key));
+        loadStates();
+        for (Bind bind : Bind.values()) {
+            String code = config.getProperty("key." + bind.name());
+            if (code != null) try { keyCodes[bind.ordinal()] = Integer.parseInt(code); keyNames[bind.ordinal()] = config.getProperty("key." + bind.name() + ".name", keyNames[bind.ordinal()]); } catch (NumberFormatException ignored) { }
+        }
+        quiet = true; try { save(); } finally { quiet = false; }
+    }
     void setOption(String key, String value) {
         if (value == null) config.remove(key); else config.setProperty(key, value);
         save();
@@ -296,7 +341,17 @@ public final class CairnClient {
             combo = 0; value(Module.COMBO, "0 combo");
         }
         if (enabled(Module.COMBO) && combo == 0) value(Module.COMBO, "0 combo");
-        if (enabled(Module.WAYPOINTS)) value(Module.WAYPOINTS, deathWaypoint.isEmpty() ? "No waypoint" : deathWaypoint);
+        if (enabled(Module.WAYPOINTS)) { String point = waypoints.hud(); value(Module.WAYPOINTS, point != null ? point : deathWaypoint.isEmpty() ? "No waypoint" : deathWaypoint); }
+        cloud.tick();
+    }
+    /** Adapters call this every few ticks with where the player is; world is the server address or the save name. */
+    public void position(String world, String dimension, double x, double y, double z, float yaw) { waypoints.context(world, dimensionId(dimension), x, y, z, yaw); }
+    /** Older games print a dimension key as "ResourceKey[minecraft:dimension / minecraft:overworld]"; keep only the id so waypoints match across versions. */
+    static String dimensionId(String raw) {
+        if (raw == null) return "minecraft:overworld";
+        int slash = raw.lastIndexOf(" / ");
+        String id = slash >= 0 ? raw.substring(slash + 3) : raw;
+        return id.endsWith("]") ? id.substring(0, id.length() - 1) : id;
     }
     public void comboHit() {
         long now = System.nanoTime();
@@ -319,12 +374,14 @@ public final class CairnClient {
     }
     public void leftWorld() {
         lastServerPacket = 0; estimatedTps = -1; attackedEntity = -1; wasDead = false;
+        waypoints.left();
         inventory = Collections.emptyList();
     }
     public boolean hitFlash() { return enabled(Module.HIT_INDICATOR) && System.nanoTime() < hitFlashUntil; }
     public void death(String message, int x, int y, int z) {
         lastDeath = message == null || message.isEmpty() ? "Died at " + x + " " + y + " " + z : message;
         deathWaypoint = "Death " + x + " " + y + " " + z;
+        if (!"false".equals(option("waypoints.death", "true"))) waypoints.death(x, y, z);
         if (enabled(Module.DEATH_INFO)) value(Module.DEATH_INFO, lastDeath);
         if (enabled(Module.WAYPOINTS)) value(Module.WAYPOINTS, deathWaypoint);
     }
@@ -446,29 +503,46 @@ public final class CairnClient {
             nextClock = now + 1_000_000_000L;
         }
     }
+    private boolean zoomKeyWas, zoomToggled, zoomOn;
+    /** Hold or toggle, from the raw key state the adapter sees each frame. */
+    private boolean zoomActive(boolean keyDown) {
+        if (!enabled(Module.ZOOM)) { zoomToggled = false; zoomKeyWas = keyDown; return false; }
+        if (setting(Module.ZOOM, Setting.ZOOM_TOGGLE) == 1) {
+            if (keyDown && !zoomKeyWas) zoomToggled = !zoomToggled;
+            zoomKeyWas = keyDown;
+            return zoomToggled;
+        }
+        zoomKeyWas = keyDown; zoomToggled = false;
+        return keyDown;
+    }
     public float zoomFactor(boolean held) {
         long now = System.nanoTime();
-        if (!held) scrollZoom = 1;
-        float target = held && enabled(Module.ZOOM) ? setting(Module.ZOOM, Setting.ZOOM_FACTOR) * scrollZoom : 1;
+        held = zoomOn = zoomActive(held);
+        if (!held && setting(Module.ZOOM, Setting.ZOOM_KEEP_SCROLL) == 0) scrollZoom = 1;
+        float target = held ? setting(Module.ZOOM, Setting.ZOOM_FACTOR) * scrollZoom : 1;
         if (setting(Module.ZOOM, Setting.SMOOTH_ZOOM) == 0 || zoomTime == 0) zoom = target;
         else {
             double delta = Math.min(.1, (now - zoomTime) / 1_000_000_000.0);
-            zoom += (target - zoom) * (float) (1 - Math.exp(-18 * delta));
+            zoom += (target - zoom) * (float) (1 - Math.exp(-setting(Module.ZOOM, Setting.ZOOM_SPEED) * delta));
             if (Math.abs(target - zoom) < .001f) zoom = target;
         }
         zoomTime = now;
         return zoom;
     }
+    /** How far the current zoom is from none, 0 to 1, for overlays that fade with it. */
+    public float zoomAmount() { return enabled(Module.ZOOM) ? Math.max(0, Math.min(1, (zoom - 1) / Math.max(.5f, setting(Module.ZOOM, Setting.ZOOM_FACTOR) - 1))) : 0; }
     /** Returns true when the wheel adjusted an active zoom, so the adapter can keep it off the hotbar. */
     public boolean zoomScroll(boolean held, double amount) {
+        held = held || zoomOn && setting(Module.ZOOM, Setting.ZOOM_TOGGLE) == 1;
         if (!held || amount == 0 || !enabled(Module.ZOOM) || setting(Module.ZOOM, Setting.SCROLL_ZOOM) == 0) return false;
-        float base = setting(Module.ZOOM, Setting.ZOOM_FACTOR);
-        scrollZoom = Math.max(1 / base, Math.min(50 / base, scrollZoom * (amount > 0 ? 1.25f : .8f)));
+        float base = setting(Module.ZOOM, Setting.ZOOM_FACTOR), step = 1 + setting(Module.ZOOM, Setting.ZOOM_STEP) / 100f;
+        scrollZoom = Math.max(1 / base, Math.min(setting(Module.ZOOM, Setting.ZOOM_MAX) / base, amount > 0 ? scrollZoom * step : scrollZoom / step));
         return true;
     }
     public boolean cinematicZoom() { return enabled(Module.ZOOM) && setting(Module.ZOOM, Setting.ZOOM_CINEMATIC) == 1; }
     /** Smooth-camera value for this tick; the player's own choice comes back once zoom ends. */
     public boolean smoothCamera(boolean zooming, boolean current) {
+        zooming = zooming || zoomOn && setting(Module.ZOOM, Setting.ZOOM_TOGGLE) == 1;
         boolean wanted = zooming && cinematicZoom();
         if (wanted && !cinematicActive) { cinematicPrevious = current; cinematicActive = true; }
         else if (!wanted && cinematicActive) { cinematicActive = false; return cinematicPrevious; }
@@ -836,9 +910,23 @@ public final class CairnClient {
             }
         }
     }
+    /** Soft dark edges while zoomed, drawn as stepped bands so every game version can render it. */
+    private static void vignette(Canvas canvas, int width, int height, float amount) {
+        int bands = 10, depthX = width / 5, depthY = height / 5;
+        for (int i = 0; i < bands; i++) {
+            int alpha = Math.round(amount * 26 * (bands - i) / bands);
+            int dx = depthX * i / bands, dy = depthY * i / bands, nx = depthX * (i + 1) / bands - dx, ny = depthY * (i + 1) / bands - dy;
+            int color = alpha << 24;
+            if (ny > 0) { canvas.rect(0, dy, width, ny, color); canvas.rect(0, height - dy - ny, width, ny, color); }
+            if (nx > 0) { canvas.rect(dx, depthY, nx, height - depthY * 2, color); canvas.rect(width - dx - nx, depthY, nx, height - depthY * 2, color); }
+        }
+    }
     public void renderHud(Canvas canvas, int width, int height) {
         viewportWidth = width; viewportHeight = height;
         counters();
+        float zoomed = editing ? 0 : zoomAmount();
+        if (zoomed > .01f && setting(Module.ZOOM, Setting.ZOOM_VIGNETTE) == 1) vignette(canvas, width, height, zoomed);
+        if (zoomed > .5f && setting(Module.ZOOM, Setting.ZOOM_HIDE_HUD) == 1) return;
         if (!editing && autohideHud(inventoryOpen)) return;
         layout(canvas, width, height);
         for (Module module : MODULES) {
@@ -928,7 +1016,8 @@ public final class CairnClient {
     public void mouseUp() { menu.mouseUp(); if (dragging != null) { dragging = null; save(); } }
     public void wheel(int amount) { menu.wheel(amount); }
     public String saveError() { return saveError; }
-    public void save() {
+    public void save() { save(true); }
+    private void save(boolean write) {
         for (Module module : MODULES) {
             State state = state(module);
             config.setProperty(module.name() + ".enabled", String.valueOf(state.enabled));
@@ -936,6 +1025,8 @@ public final class CairnClient {
             else { config.remove(module.name() + ".x"); config.remove(module.name() + ".y"); }
             for (Setting setting : SETTINGS) config.setProperty(module.name() + "." + setting.name(), String.valueOf(state.settings[setting.ordinal()]));
         }
+        if (!write) return;
+        if (!quiet && cloud != null) cloud.changed();
         try {
             Files.createDirectories(path.getParent());
             Path temporary = Files.createTempFile(path.getParent(), "cairn-client-", ".tmp");

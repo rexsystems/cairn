@@ -96,10 +96,10 @@ public final class CosmeticsTest {
             check(small.labels.contains("Cosmetics"), "Cosmetics entry visible at " + size[0] + "x" + size[1]);
         }
         openCosmetics(client, canvas);
-        check(canvas.labels.contains("Capes") && canvas.labels.contains("Pulse"), "Catalog previews show without a server");
+        check(canvas.labels.contains("Capes") && canvas.labels.contains("Moss") && canvas.labels.contains("Sakura"), "Catalog previews show without a server");
         client.cosmetics.equip("ember", "classic");
         check(client.cosmetics.status().contains("Microsoft"), "Unverified accounts must sign in before equipping");
-        waitFor(() -> { canvas.images.clear(); canvas.labels.clear(); client.renderMenu(canvas, 640, 360, 0, 0); return canvas.images.stream().anyMatch(key -> key.startsWith("cape/pulse/")); }, "Bundled capes render previews");
+        waitFor(() -> { canvas.images.clear(); canvas.labels.clear(); client.renderMenu(canvas, 640, 360, 0, 0); return canvas.images.stream().anyMatch(key -> key.startsWith("cape/sakura/")); }, "Bundled capes render previews");
         check(client.escape() && !client.escape(), "Escape leaves the cosmetics page first");
     }
     private static void openCosmetics(CairnClient client, Canvas canvas) {

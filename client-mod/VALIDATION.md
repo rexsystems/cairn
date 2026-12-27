@@ -87,3 +87,20 @@ Per-version limits: the new menu was exercised on every supported version; real 
 ## Block Indicator, HUD dimensions, scoreboard badges and Forge cape hook
 
 Shared Java tests cover Block Indicator on/off, clearing a stale target, and independent height/padding size changes. All nine jars rebuild with adapter hit-result sampling every five ticks. Forge cape mutation moved from the client tick loop onto `RenderPlayerEvent.Pre`. Fabric CosmeticsMixin variants for 1.16.5, 1.20.1, 1.20.4 and 1.21.1 ignore the scoreboard score pass so the logo stays on the player name (vanilla already lifts that pass). Forge badge Y matches `RenderPlayer.renderOffsetLivingLabel` when display slot 2 is set.
+
+## December 2026 rebuild
+
+The menu, waypoints, cloud sync, zoom and capes were rebuilt, and versions were added. All 16 jars (Forge 1.8, 1.8.8, 1.8.9; Fabric 1.16.5, 1.20.1, 1.20.4, 1.21, 1.21.1, 1.21.11, 26.2, 26.3, 26.4, 26.4.1) were built from the same shared code, and the shared Java tests pass.
+
+Each of these was launched headlessly (Xvfb, Vulkan lavapipe on 26.x, software OpenGL below) into a local vanilla server, with the menu opened and a waypoint added in game:
+
+| Version | Loader | Joined a server | Menu | Waypoint at the player's position | Other |
+| --- | --- | --- | --- | --- | --- |
+| 26.4.1 | Fabric | Pass | Pass | Pass | RexWorldMap map, waypoint list, editor and settings open; cloud page shows live counts |
+| 26.2 | Fabric | Pass | Pass | Pass | |
+| 1.21.11 | Fabric | Pass | Pass | Pass | |
+| 1.8.9 | Forge | Pass | Pass | Pass | |
+
+The other versions were built, but not launched in this round. The 1.21.11 launch found two defects in every mapped Fabric jar shipped before this rebuild: the mouse-turn redirect and the 1.16.5 gamma redirect named mojmap members that the refmap did not map, and the 1.21.11 boss bar hook named a 26.x method. Both crashed the game at start. The redirects now name the stable intermediary members (`class_746.method_5872`, `class_315.field_1840`) and the boss bar hook uses `render`; a static check of every mapped mixin against the Mojang mappings finds no other missing method or target.
+
+Cloud sync was checked against a local Worker (`cairn-cloud`, `npm test`). Real Microsoft sign-in to the deployed service was not exercised, since the test clients are offline accounts.

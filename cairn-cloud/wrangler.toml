@@ -1,0 +1,17 @@
+name = "cairn-client"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+routes = [{ pattern = "cairn-client.rexsystems.me", custom_domain = true }]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "cairn-client"
+database_id = "c7a05f10-26b5-4eb9-a893-2f51ae5452cc"
+
+[triggers]
+crons = ["17 * * * *"]
+
+[vars]
+MODERATION = "approval"
+# ADMIN_TOKEN is a secret: wrangler secret put ADMIN_TOKEN

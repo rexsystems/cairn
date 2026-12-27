@@ -8,9 +8,21 @@ version = '0.1.0'
 // version (the launcher enforces it) and the adapter family whose game APIs it shares.
 def targets = [
     '1.16.5': [java: 8, loader: '0.14.21', family: 'v1_16'],
+    '1.17.1': [java: 16, loader: '0.14.21', family: 'v1_16'],
+    '1.18.2': [java: 17, loader: '0.14.21', family: 'v1_16'],
+    '1.19.2': [java: 17, loader: '0.14.21', family: 'v1_16'],
+    '1.19.4': [java: 17, loader: '0.14.21', family: 'v1_20'],
     '1.20.1': [java: 17, loader: '0.14.21', family: 'v1_20'],
+    '1.20.2': [java: 17, loader: '0.14.22', family: 'v1_20', overlay: '1.20.4'],
     '1.20.4': [java: 17, loader: '0.15.0', family: 'v1_20'],
+    '1.20.6': [java: 21, loader: '0.15.10', family: 'v1_20', overlay: '1.20.4'],
+    '1.21': [java: 21, loader: '0.15.11', family: 'v1_20', overlay: '1.21.1'],
     '1.21.1': [java: 21, loader: '0.15.11', family: 'v1_20'],
+    '1.21.3': [java: 21, loader: '0.16.7', family: 'v1_21_9'],
+    '1.21.4': [java: 21, loader: '0.16.9', family: 'v1_21_9'],
+    '1.21.5': [java: 21, loader: '0.16.10', family: 'v1_21_9'],
+    '1.21.8': [java: 21, loader: '0.16.14', family: 'v1_21_9'],
+    '1.21.10': [java: 21, loader: '0.17.0', family: 'v1_21_9'],
     '1.21.11': [java: 21, loader: '0.17.0', family: 'v1_21_9'],
 ]
 def targetMinecraft = findProperty('minecraftVersion') ?: '1.21.1'
@@ -22,11 +34,14 @@ tasks.withType(JavaCompile).configureEach { options.release = target.java; optio
 sourceSets.main.java.srcDir('../common/src/main/java')
 sourceSets.main.resources.srcDir('../common/src/main/resources')
 sourceSets.main.java.srcDir("src/${target.family}/java")
-if (file("src/$targetMinecraft/java").exists()) sourceSets.main.java.srcDir("src/$targetMinecraft/java")
+def overlay = target.overlay ?: targetMinecraft
+if (file("src/$overlay/java").exists()) sourceSets.main.java.srcDir("src/$overlay/java")
 unimined.minecraft {
     version targetMinecraft
     mappings { mojmap() }
     fabric { loader '0.20.1' }
+    // Run configs fetch the asset index; jar builds don't need them.
+    runs { off = true }
 }
 processResources {
     def props = [minecraftVersion: targetMinecraft, loaderVersion: target.loader, javaVersion: String.valueOf(target.java), mixinLevel: target.java == 8 ? 'JAVA_8' : 'JAVA_17',

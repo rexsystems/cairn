@@ -10,11 +10,25 @@ Cairn's own client mod, controlled by one toggle in the launcher's Options. Game
 | 1.16.5 | Fabric Loader 0.14.21+ | `cairn-client-fabric-1.16.5.jar` |
 | 1.20.1 | Fabric Loader 0.14.21+ | `cairn-client-fabric-1.20.1.jar` |
 | 1.20.4 | Fabric Loader 0.15.0+ | `cairn-client-fabric-1.20.4.jar` |
+| 1.21 | Fabric Loader 0.15.11+ | `cairn-client-fabric-1.21.jar` |
 | 1.21.1 | Fabric Loader 0.15.11+ | `cairn-client-fabric-1.21.1.jar` |
 | 1.21.11 | Fabric Loader 0.17.0+ | `cairn-client-fabric-1.21.11.jar` |
+| 26.2 | Fabric Loader 0.20.1+ | `cairn-client-fabric-26.2.jar` |
 | 26.3 | Fabric Loader 0.20.1+ | `cairn-client-fabric-26.3.jar` |
+| 26.4 | Fabric Loader 0.20.1+ | `cairn-client-fabric-26.4.jar` (includes RexWorldMap and Fabric API) |
+| 26.4.1 | Fabric Loader 0.20.1+ | `cairn-client-fabric-26.4.1.jar` (includes RexWorldMap and Fabric API) |
 
-The launcher picks the jar matching the instance's loader and game version and reads the loader floor from that jar's `fabric.mod.json`. An instance pinned to an older loader is refused before launch; an unpinned instance whose cached Fabric profile is too old gets the current loader reinstalled. Support is limited to the exact versions above. Further versions need their own compiled and tested adapters. These modules are an initial Cairn implementation, not full Lunar feature parity.
+The launcher picks the jar matching the instance's loader and game version and reads the loader floor from that jar's `fabric.mod.json`. An instance pinned to an older loader is refused before launch; an unpinned instance whose cached Fabric profile is too old gets the current loader reinstalled. Support is limited to the exact versions above. Further versions need their own compiled and tested adapters; see VALIDATION.md for which versions were checked in a running game. These modules are an initial Cairn implementation, not full Lunar feature parity.
+
+## Menu, waypoints and cloud
+
+**Cairn Settings** opens a sidebar menu with Modules, Cosmetics, Friends, Waypoints, Cloud and Settings pages. Narrow screens get a top bar instead of the sidebar. Settings picks a dark or light look, a solid or glass (see-through) panel and one of eight accent colors, plus animation, title-screen and cape toggles and all key binds. Ctrl+K or Ctrl+F jumps to search.
+
+**Waypoints** are saved per server or world and per dimension in `config/cairn-waypoints.json`. Name one and press **Add here**; deaths add one automatically. **Track** points the Waypoints HUD at it with distance and direction. On 26.4 and 26.4.1 the page also opens RexWorldMap's map, waypoint list and settings.
+
+**Cloud** shows live player counts from `https://cairn-client.rexsystems.me` and syncs every module setting, HUD layout, theme and waypoint, plus RexWorldMap's config and waypoints, to the signed-in Microsoft account. Changes upload a few seconds later; the newest copy wins. Key binds and the server address stay per computer, since key codes differ between versions. The server code lives in [`cairn-cloud/`](../cairn-cloud/README.md).
+
+**Zoom** can be held or toggled, with strength up to 30x, scroll steps, a maximum, smooth speed, a vignette, hidden HUD while zoomed and remembered scroll level.
 
 ## Controls
 

@@ -216,7 +216,7 @@ export function SettingsPage() {
               autoComplete="off"
               spellCheck={false}
               value={form.cosmeticsUrl ?? ""}
-              placeholder="https://cairn-cosmetics.694206767.xyz"
+              placeholder="https://cairn-client.rexsystems.me"
               onChange={(e) => set("cosmeticsUrl", e.target.value)}
               onBlur={() => {
                 if (!settings) return;
@@ -226,7 +226,7 @@ export function SettingsPage() {
               }}
             />
           </label>
-          <small className="muted">Leave empty to use cairn-cosmetics.694206767.xyz, or enter your own HTTPS backend. Cairn Client uses this server for friends.</small>
+          <small className="muted">Leave empty to use Cairn Cloud (cairn-client.rexsystems.me), or enter your own HTTPS backend. Cairn Client uses this server for friends.</small>
         </section>
 
         <section className="panel settings-section" aria-labelledby="s-game" hidden={section !== "game"}>

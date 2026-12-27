@@ -87,7 +87,10 @@ public final class CairnForge {
         client.clientTick();
         client.inventoryOpen(mc.currentScreen != null && !(mc.currentScreen instanceof Menu) && !(mc.currentScreen instanceof Title));
         updateOrbit();
-        if (mc.thePlayer == null) { client.leftWorld(); return; }
+        if (mc.thePlayer == null || mc.theWorld == null) { client.leftWorld(); client.waypoints.left(); return; }
+        int dimension = mc.theWorld.provider.getDimensionId();
+        String world = mc.getCurrentServerData() != null ? mc.getCurrentServerData().serverIP : mc.getIntegratedServer() != null ? "singleplayer:" + mc.getIntegratedServer().getWorldName() : "singleplayer";
+        client.position(world, dimension == -1 ? "minecraft:the_nether" : dimension == 1 ? "minecraft:the_end" : "minecraft:overworld", mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ, mc.thePlayer.rotationYaw);
         client.life(mc.thePlayer.getHealth() <= 0, (int) Math.floor(mc.thePlayer.posX), (int) Math.floor(mc.thePlayer.posY), (int) Math.floor(mc.thePlayer.posZ));
         mc.gameSettings.smoothCamera = client.smoothCamera(zooming(), mc.gameSettings.smoothCamera);
         mc.gameSettings.gammaSetting = client.brightnessGamma(mc.gameSettings.gammaSetting);
@@ -395,7 +398,7 @@ public final class CairnForge {
                 else if (key == Keyboard.KEY_UP) client.editorKey(0, -1, 0);
                 else if (key == Keyboard.KEY_DOWN) client.editorKey(0, 1, 0);
             } else if (key == Keyboard.KEY_E) client.enterEditor();
-            else if (key == Keyboard.KEY_F && isCtrlKeyDown()) client.focusSearch();
+            else if ((key == Keyboard.KEY_F || key == Keyboard.KEY_K) && isCtrlKeyDown()) client.focusSearch();
             else if (key == Keyboard.KEY_RETURN || key == Keyboard.KEY_SPACE) client.key(0, true);
             else if (key == Keyboard.KEY_RIGHT || key == Keyboard.KEY_DOWN) client.key(1, false);
             else if (key == Keyboard.KEY_LEFT || key == Keyboard.KEY_UP) client.key(-1, false);

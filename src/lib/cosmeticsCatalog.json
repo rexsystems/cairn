@@ -44,6 +44,62 @@
       "role": "staff"
     },
     {
+      "id": "sakura",
+      "name": "Sakura",
+      "frames": 1,
+      "frameMs": 0,
+      "role": null
+    },
+    {
+      "id": "ocean",
+      "name": "Ocean",
+      "frames": 1,
+      "frameMs": 0,
+      "role": null
+    },
+    {
+      "id": "forest",
+      "name": "Forest",
+      "frames": 1,
+      "frameMs": 0,
+      "role": null
+    },
+    {
+      "id": "sunset",
+      "name": "Sunset",
+      "frames": 1,
+      "frameMs": 0,
+      "role": null
+    },
+    {
+      "id": "carbon",
+      "name": "Carbon",
+      "frames": 1,
+      "frameMs": 0,
+      "role": null
+    },
+    {
+      "id": "obsidian",
+      "name": "Obsidian",
+      "frames": 1,
+      "frameMs": 0,
+      "role": null
+    },
+    {
+      "id": "desert",
+      "name": "Dune",
+      "frames": 1,
+      "frameMs": 0,
+      "role": null
+    },
+    {
+      "id": "arctic",
+      "name": "Arctic",
+      "frames": 1,
+      "frameMs": 0,
+      "role": null
+    },
+    {
       "id": "pulse",
       "name": "Pulse",
       "frames": 16,
@@ -62,6 +118,55 @@
       "name": "Flow",
       "frames": 16,
       "frameMs": 90,
+      "role": null
+    },
+    {
+      "id": "aurora",
+      "name": "Aurora",
+      "frames": 16,
+      "frameMs": 90,
+      "role": null
+    },
+    {
+      "id": "galaxy",
+      "name": "Galaxy",
+      "frames": 16,
+      "frameMs": 110,
+      "role": null
+    },
+    {
+      "id": "lava",
+      "name": "Lava",
+      "frames": 16,
+      "frameMs": 100,
+      "role": null
+    },
+    {
+      "id": "neon",
+      "name": "Neon Grid",
+      "frames": 16,
+      "frameMs": 70,
+      "role": null
+    },
+    {
+      "id": "storm",
+      "name": "Storm",
+      "frames": 20,
+      "frameMs": 90,
+      "role": null
+    },
+    {
+      "id": "snowfall",
+      "name": "Snowfall",
+      "frames": 16,
+      "frameMs": 120,
+      "role": null
+    },
+    {
+      "id": "petalfall",
+      "name": "Petal Fall",
+      "frames": 16,
+      "frameMs": 110,
       "role": null
     }
   ],

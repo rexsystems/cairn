@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 const MOJANG_JOIN: &str = "https://sessionserver.mojang.com/session/minecraft/join";
-pub const DEFAULT_SERVER: &str = "https://cairn-cosmetics.694206767.xyz";
+pub const DEFAULT_SERVER: &str = "https://cairn-client.rexsystems.me";
 /// Matches the server's upload limit, so obviously-too-big files fail before uploading.
 pub const MAX_UPLOAD: usize = 1024 * 1024;
 

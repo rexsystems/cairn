@@ -15,9 +15,13 @@ pub fn artifact(inst: &Instance) -> Option<&'static [u8]> {
         ("fabric", "1.16.5") => Some(include_bytes!("../client-mods/cairn-client-fabric-1.16.5.jar")),
         ("fabric", "1.20.1") => Some(include_bytes!("../client-mods/cairn-client-fabric-1.20.1.jar")),
         ("fabric", "1.20.4") => Some(include_bytes!("../client-mods/cairn-client-fabric-1.20.4.jar")),
+        ("fabric", "1.21") => Some(include_bytes!("../client-mods/cairn-client-fabric-1.21.jar")),
         ("fabric", "1.21.1") => Some(include_bytes!("../client-mods/cairn-client-fabric-1.21.1.jar")),
         ("fabric", "1.21.11") => Some(include_bytes!("../client-mods/cairn-client-fabric-1.21.11.jar")),
+        ("fabric", "26.2") => Some(include_bytes!("../client-mods/cairn-client-fabric-26.2.jar")),
         ("fabric", "26.3") => Some(include_bytes!("../client-mods/cairn-client-fabric-26.3.jar")),
+        ("fabric", "26.4") => Some(include_bytes!("../client-mods/cairn-client-fabric-26.4.jar")),
+        ("fabric", "26.4.1") => Some(include_bytes!("../client-mods/cairn-client-fabric-26.4.1.jar")),
         _ => None,
     }
 }
@@ -49,7 +53,7 @@ pub fn stale_profile(inst: &Instance, launch_version: &str) -> bool {
 
 pub fn validate(inst: &Instance) -> Result<()> {
     if inst.use_cairn && artifact(inst).is_none() {
-        bail!("Cairn Client has builds for Forge 1.8, 1.8.8, 1.8.9 and Fabric 1.16.5, 1.20.1, 1.20.4, 1.21.1, 1.21.11, 26.3. Disable Cairn Client before changing to this version or loader.");
+        bail!("Cairn Client has builds for Forge 1.8, 1.8.8, 1.8.9 and Fabric 1.16.5, 1.20.1, 1.20.4, 1.21, 1.21.1, 1.21.11, 26.2, 26.3, 26.4, 26.4.1. Disable Cairn Client before changing to this version or loader.");
     }
     if inst.use_cairn && inst.loader == "fabric" {
         if let Some(version) = inst.loader_version.as_deref().filter(|version| loader_too_old(inst, version)) {
@@ -170,9 +174,13 @@ mod tests {
             ("fabric", "1.16.5", 52),
             ("fabric", "1.20.1", 61),
             ("fabric", "1.20.4", 61),
+            ("fabric", "1.21", 65),
             ("fabric", "1.21.1", 65),
             ("fabric", "1.21.11", 65),
+            ("fabric", "26.2", 69),
             ("fabric", "26.3", 69),
+            ("fabric", "26.4", 69),
+            ("fabric", "26.4.1", 69),
         ] {
             let inst = Instance { loader: loader.into(), mc_version: version.into(), use_cairn: true, ..Default::default() };
             let listed = include_str!("../../src/lib/cairnClient.ts").lines().find(|line| line.trim_start().starts_with(&format!("{loader}:"))).unwrap_or_default();

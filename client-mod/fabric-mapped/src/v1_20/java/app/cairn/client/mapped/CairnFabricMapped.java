@@ -134,6 +134,12 @@ public final class CairnFabricMapped implements ClientModInitializer {
         if (mc.level != null && ticks % 20 == 0) for (net.minecraft.client.player.AbstractClientPlayer player : mc.level.players()) look(player);
         client.cosmetics.tick();
         client.friends.activity(GAME_VERSION, mc.level != null, mc.level == null || mc.getCurrentServer() == null ? null : mc.getCurrentServer().ip);
+        if (mc.player != null && mc.level != null) {
+            if (ticks % 5 == 0) {
+                String world = mc.getCurrentServer() != null ? mc.getCurrentServer().ip : mc.getSingleplayerServer() != null ? "singleplayer:" + mc.getSingleplayerServer().getWorldData().getLevelName() : "singleplayer";
+                client.position(world, String.valueOf(mc.level.dimension()), mc.player.getX(), mc.player.getY(), mc.player.getZ(), mc.player.getYRot());
+            }
+        } else client.waypoints.left();
         client.friends.joinHandler(mc.level == null ? FriendConnection::join : null);
         cameraModes();
         updateOrbit();
@@ -292,7 +298,7 @@ public final class CairnFabricMapped implements ClientModInitializer {
                 else if (key == InputConstants.KEY_DOWN) client.editorKey(0, 1, 0);
                 return true;
             }
-            if (key == InputConstants.KEY_F && hasControlDown()) { client.focusSearch(); return true; }
+            if ((key == InputConstants.KEY_F || key == InputConstants.KEY_K) && hasControlDown()) { client.focusSearch(); return true; }
             if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_SPACE) { client.key(0, true); return true; }
             if (key == InputConstants.KEY_E) { client.enterEditor(); return true; }
             if (key == InputConstants.KEY_RIGHT || key == InputConstants.KEY_DOWN) { client.key(1, false); return true; }

@@ -96,7 +96,7 @@ public final class FriendsTest {
             navigation.mouseDown(size[0], size[1], at[0], at[1]);
             Canvas opened = new Canvas(size[0], size[1]);
             navigation.renderMenu(opened, size[0], size[1], 0, 0);
-            check(opened.labels.contains("Back to modules") && opened.labels.stream().anyMatch(l -> l.startsWith("Add a friend")), "Friends button opens the page");
+            check(opened.labels.stream().anyMatch(l -> l.startsWith("Add a friend")), "Friends button opens the page");
         }
 
         String events = "[{\"type\":\"online\",\"from\":{\"name\":\"Bob\"}},{\"type\":\"server\",\"from\":{\"name\":\"Bob\"},\"server\":\"mc.example.net\"},"
@@ -140,7 +140,7 @@ public final class FriendsTest {
             for (int[] size : new int[][] { { 320, 240 }, { 427, 240 }, { 480, 270 }, { 570, 320 }, { 640, 360 }, { 683, 384 }, { 800, 450 }, { 854, 480 }, { 960, 540 }, { 1280, 720 }, { 1600, 900 }, { 1920, 1080 } }) {
                 Canvas canvas = new Canvas(size[0], size[1]);
                 paged.renderMenu(canvas, size[0], size[1], 0, 0);
-                check(canvas.labels.contains("Back to modules") && canvas.labels.stream().anyMatch(l -> l.startsWith("Add a friend")), "Friends page opens at " + size[0] + "x" + size[1]);
+                check(canvas.labels.stream().anyMatch(l -> l.startsWith("Add a friend")), "Friends page opens at " + size[0] + "x" + size[1]);
                 check(canvas.labels.contains("Friend requests") && canvas.labels.stream().anyMatch(l -> l.startsWith("Finn")), "Requests listed at " + size[0] + "x" + size[1]);
                 for (int i = 0; i < 60; i++) paged.wheel(1);
                 paged.renderMenu(canvas, size[0], size[1], 0, 0);

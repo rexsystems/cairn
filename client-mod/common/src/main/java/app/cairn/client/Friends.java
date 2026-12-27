@@ -90,6 +90,8 @@ public final class Friends {
     public void join(Friend friend) { if (canJoin(friend)) join.accept(friend.server); }
 
     /** Adapters call this every tick with what the player is doing; only changes reach the server. */
+    /** The game version this client reported, or null before the first tick. */
+    public String gameVersion() { return version; }
     public void activity(String version, boolean inWorld, String server) {
         String mode = !inWorld ? "menu" : server == null || server.trim().isEmpty() ? "singleplayer" : "multiplayer";
         String address = "multiplayer".equals(mode) ? server.trim() : null;

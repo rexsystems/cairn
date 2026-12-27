@@ -14,14 +14,12 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import java.util.Locale;
 import app.cairn.client.Cosmetics;
-import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.LightCoordsUtil;
@@ -56,8 +54,7 @@ public final class CairnFabric implements ClientModInitializer {
         if (png == null) return null;
         Identifier id = Identifier.fromNamespaceAndPath("cairn_client", "cosmetics/" + key);
         try {
-            NativeImage image = NativeImage.read(png);
-            Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, image));
+            Compat.register(id, png);
         } catch (java.io.IOException | RuntimeException e) {
             System.err.println("[Cairn Client] Could not upload " + key + ": " + e);
             id = null;
@@ -88,7 +85,7 @@ public final class CairnFabric implements ClientModInitializer {
         pose.pushPose();
         if (state.scoreText != null) pose.translate(0, 9 * 1.15f * .025f, 0);
         pose.translate(at.x, at.y + .5, at.z);
-        pose.rotate(camera.orientation);
+        Compat.face(pose, camera.orientation);
         pose.scale(.025f, -.025f, .025f);
         collector.submitCustomGeometry(pose, RenderTypes.text(icon), (matrix, buffer) -> {
             buffer.addVertex(matrix, x0, y0, 0).setColor(-1).setUv(0, 0).setLight(light);
@@ -113,7 +110,7 @@ public final class CairnFabric implements ClientModInitializer {
     private static void cameraModes() {
         Minecraft mc = Minecraft.getInstance();
         boolean input = mc.player != null && mc.gui.screen() == null && mc.isWindowActive();
-        java.util.function.IntPredicate held = code -> input && InputConstants.isKeyDown(code);
+        java.util.function.IntPredicate held = code -> input && Compat.keyDown(code);
         boolean free = input && client.enabled(Module.FREELOOK) && held.test(client.keyCode(CairnClient.Bind.FREELOOK));
         if (!orbit && !free && client.perspectivePressed(held.test(client.keyCode(CairnClient.Bind.PERSPECTIVE)))) mc.options.setCameraType(mc.options.getCameraType().cycle());
         boolean snap = !free && client.snaplook(held.test(client.keyCode(CairnClient.Bind.SNAPLOOK)));
@@ -122,7 +119,7 @@ public final class CairnFabric implements ClientModInitializer {
     }
     private static void updateOrbit() {
         Minecraft mc = Minecraft.getInstance();
-        boolean held = client != null && client.enabled(Module.FREELOOK) && mc.player != null && mc.level != null && mc.gui.screen() == null && mc.isWindowActive() && InputConstants.isKeyDown(client.keyCode(CairnClient.Bind.FREELOOK));
+        boolean held = client != null && client.enabled(Module.FREELOOK) && mc.player != null && mc.level != null && mc.gui.screen() == null && mc.isWindowActive() && Compat.keyDown(client.keyCode(CairnClient.Bind.FREELOOK));
         if (!held) orbitInterrupted = false;
         if (orbit && (mc.getCameraEntity() != mc.player || mc.player != orbitOwner || mc.options.getCameraType() != net.minecraft.client.CameraType.THIRD_PERSON_BACK)) orbitInterrupted = true;
         if (!held || orbitInterrupted) {
@@ -152,6 +149,27 @@ public final class CairnFabric implements ClientModInitializer {
         client.defaultBind(CairnClient.Bind.PERSPECTIVE, InputConstants.KEY_F6, "F6");
         client.defaultBind(CairnClient.Bind.SNAPLOOK, InputConstants.KEY_G, "G");
         client.defaultBind(CairnClient.Bind.RECONNECT, InputConstants.KEY_R, "R");
+        if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("rexworldmap")) {
+            mapScreen("Open map", "dev.rexsystems.worldmap.client.screen.WorldMapScreen");
+            mapScreen("Waypoints", "dev.rexsystems.worldmap.client.screen.WaypointListScreen");
+            mapScreen("Map settings", "dev.rexsystems.worldmap.client.screen.SettingsScreen");
+        }
+    }
+    /** RexWorldMap ships inside Cairn Client on the versions it supports; its screens open from the Waypoints page. */
+    private static void mapScreen(String label, String type) {
+        client.mapActions.put(label, () -> Minecraft.getInstance().execute(() -> {
+            try {
+                Class<?> mod = Class.forName("dev.rexsystems.worldmap.client.RexWorldMapClient");
+                Object instance = mod.getMethod("get").invoke(null);
+                Class<?> screen = Class.forName(type);
+                for (java.lang.reflect.Constructor<?> constructor : screen.getConstructors()) {
+                    if (constructor.getParameterCount() == 2 && constructor.getParameterTypes()[0] == mod) {
+                        Minecraft.getInstance().gui.setScreen((Screen) constructor.newInstance(instance, null));
+                        return;
+                    }
+                }
+            } catch (ReflectiveOperationException | RuntimeException e) { System.err.println("[Cairn Client] Could not open " + label + ": " + e); }
+        }));
     }
     /** Key events arrive between ticks, so a quick tap of the menu key is never missed. */
     public static boolean keyPress(int key, int action) {
@@ -164,7 +182,7 @@ public final class CairnFabric implements ClientModInitializer {
     public static boolean scroll(double amount) { return client != null && client.zoomScroll(zooming(), amount); }
     public static boolean zooming() {
         Minecraft mc = Minecraft.getInstance();
-        return client != null && client.enabled(Module.ZOOM) && mc.player != null && mc.gui.screen() == null && InputConstants.isKeyDown(client.keyCode(CairnClient.Bind.ZOOM));
+        return client != null && client.enabled(Module.ZOOM) && mc.player != null && mc.gui.screen() == null && Compat.keyDown(client.keyCode(CairnClient.Bind.ZOOM));
     }
     private static final String GAME_VERSION = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("minecraft").map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("unknown");
     private static final java.util.function.Consumer<String> JOIN = address -> {
@@ -198,8 +216,8 @@ public final class CairnFabric implements ClientModInitializer {
             if (sprint && mc.options.keyUp.isDown() && !mc.player.isShiftKeyDown() && !mc.player.isUsingItem() && !mc.player.horizontalCollision && (mc.player.getFoodData().getFoodLevel() > 6 || mc.player.getAbilities().mayfly)) mc.player.setSprinting(true);
         } else sprint = false;
         sprintWasDown = down;
-        client.input(mc.options.keyUp.isDown(), mc.options.keyDown.isDown(), mc.options.keyLeft.isDown(), mc.options.keyRight.isDown(), mc.options.keyJump.isDown(), mc.mouseHandler.isLeftPressed(), mc.mouseHandler.isRightPressed());
-        if (InputConstants.isKeyDown(client.keyCode(CairnClient.Bind.RECONNECT))) client.requestReconnect();
+        client.input(mc.options.keyUp.isDown(), mc.options.keyDown.isDown(), mc.options.keyLeft.isDown(), mc.options.keyRight.isDown(), mc.options.keyJump.isDown(), mc.options.keyAttack.isDown(), mc.options.keyUse.isDown());
+        if (Compat.keyDown(client.keyCode(CairnClient.Bind.RECONNECT))) client.requestReconnect();
         if (client.consumeReconnect() && mc.getCurrentServer() != null) {
             var data = mc.getCurrentServer();
             mc.disconnect(new net.minecraft.client.gui.screens.TitleScreen(), false);
@@ -207,6 +225,11 @@ public final class CairnFabric implements ClientModInitializer {
         }
         if (ticks++ % 5 != 0) return;
         HudTelemetry.update(client, mc);
+        if (mc.player != null && mc.level != null) {
+            var single = mc.getSingleplayerServer();
+            String world = mc.getCurrentServer() != null ? mc.getCurrentServer().ip : single != null ? "singleplayer:" + single.getWorldData().getLevelName() : "singleplayer";
+            client.position(world, mc.level.dimension().identifier().toString(), mc.player.getX(), mc.player.getY(), mc.player.getZ(), mc.player.getYRot());
+        } else client.waypoints.left();
         if (client.enabled(Module.BLOCK_INDICATOR)) {
             if (mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
                 var block = mc.level.getBlockState(hit.getBlockPos()).getBlock();
@@ -300,7 +323,7 @@ public final class CairnFabric implements ClientModInitializer {
         Minecraft mc = Minecraft.getInstance();
         if (client != null && mc.player != null && !mc.gui.hud.isHidden() && !(mc.gui.screen() instanceof Menu)) client.renderHud(canvas(graphics), graphics.guiWidth(), graphics.guiHeight());
     }
-    private static final class Title extends net.minecraft.client.gui.screens.TitleScreen {
+    private static final class Title extends Compat.TitleBase {
         private app.cairn.client.CairnTitle view;
         @Override protected void init() {
             super.init();
@@ -314,10 +337,10 @@ public final class CairnFabric implements ClientModInitializer {
         }
         private void nativeAction(String key, String label) {
             for (var child : children()) if (child instanceof net.minecraft.client.gui.components.Button button && button.getMessage().getString().equals(Component.translatable(key).getString()))
-                view.add(label, () -> button.onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)), button.active);
+                view.add(label, () -> button.onPress(Compat.key(InputConstants.KEY_RETURN)), button.active);
         }
-        @Override public void extractRenderState(GuiGraphicsExtractor graphics, int x, int y, float delta) {
-            extractPanorama(graphics, delta); view.render(canvas(graphics), width, height, x, y);
+        @Override void draw(GuiGraphicsExtractor graphics, int x, int y) {
+            panorama(graphics); view.render(canvas(graphics), width, height, x, y);
         }
         @Override public boolean mouseClicked(MouseButtonEvent event, boolean twice) { if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) view.click((int) event.x(), (int) event.y()); return true; }
         @Override public boolean keyPressed(KeyEvent event) {
@@ -327,12 +350,12 @@ public final class CairnFabric implements ClientModInitializer {
             return false;
         }
     }
-    private static final class Menu extends Screen {
+    private static final class Menu extends Compat.ScreenBase {
         Menu() { super(Component.literal("Cairn Client")); client.enterEditor(); }
         @Override public void tick() { if (client.consumeMenuClose()) onClose(); }
-        @Override public void extractRenderState(GuiGraphicsExtractor graphics, int x, int y, float delta) {
+        @Override void draw(GuiGraphicsExtractor graphics, int x, int y) {
             client.renderMenu(canvas(graphics), width, height, x, y);
-            minecraft.textInputManager().onTextInputFocusChange(this, client.typing());
+            Compat.textFocus(this, client.typing());
         }
         @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) { if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) { client.mouseDown(width, height, (int) event.x(), (int) event.y()); return true; } return false; }
         @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) { if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) { client.drag(width, height, (int) event.x(), (int) event.y()); return true; } return false; }
@@ -361,7 +384,7 @@ public final class CairnFabric implements ClientModInitializer {
                 else if (key == InputConstants.KEY_DOWN) client.editorKey(0, 1, 0);
                 return true;
             }
-            if (key == InputConstants.KEY_F && event.hasControlDown()) { client.focusSearch(); return true; }
+            if ((key == InputConstants.KEY_F || key == InputConstants.KEY_K) && event.hasControlDown()) { client.focusSearch(); return true; }
             if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_SPACE) { client.key(0, true); return true; }
             if (key == InputConstants.KEY_E) { client.enterEditor(); return true; }
             if (key == InputConstants.KEY_RIGHT || key == InputConstants.KEY_DOWN) { client.key(1, false); return true; }
@@ -373,7 +396,7 @@ public final class CairnFabric implements ClientModInitializer {
             return false;
         }
         @Override public void onClose() { minecraft.gui.setScreen(null); }
-        @Override public void removed() { minecraft.textInputManager().stopTextInput(this); client.leaveEditor(); }
+        @Override public void removed() { Compat.stopText(this); client.leaveEditor(); }
         @Override public boolean isPauseScreen() { return false; }
     }
 }
