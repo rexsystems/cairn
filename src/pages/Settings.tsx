@@ -188,7 +188,7 @@ export function SettingsPage() {
             onChange={(v) => setForm({ ...form, crashReportsEnabled: v, privacyPromptAnswered: true })}
             label="Send crash and error reports"
           />
-          <small className="muted">Both are off unless you turn them on. No account names, worlds or files are sent.</small>
+          <small className="muted">Both are off unless you turn them on. No account names, worlds or files are sent. Cairn always sends one anonymous ping a day (a random ID, version and OS) so we know how many people use it.</small>
           <label className="field">
             <span>CurseForge API key</span>
             <input

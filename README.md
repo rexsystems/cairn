@@ -18,7 +18,9 @@ A Flatpak manifest lives in [`flatpak/`](./flatpak). CI builds a `cairn.flatpak`
 
 ### Privacy
 
-Cairn asks once, on first launch, whether it may send crash reports (Sentry) and anonymous usage stats. Both are off until you say yes, and you can change either in **Settings**. Nothing is sent before that.
+Cairn sends one anonymous ping a day to `stats.rexsystems.me` so we know how many people use it: a random ID made on your computer (not tied to any Minecraft or Microsoft account), the Cairn version, OS and CPU type. No account names, worlds, files or IP addresses are stored. This count is always on; release builds only.
+
+Cairn also asks once, on first launch, whether it may send crash reports (Sentry) and anonymous usage stats (opens, launches, installs). Both are off until you say yes, and you can change either in **Settings**.
 
 ## Develop
 

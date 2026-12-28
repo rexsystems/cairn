@@ -44,6 +44,7 @@ pub mod stats;
 pub mod shortcuts;
 pub mod tasks;
 pub mod telemetry;
+pub mod usage_count;
 pub mod util;
 pub mod versioning;
 pub mod version_art;
@@ -1682,6 +1683,7 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 telemetry::track_app_open(&settings_file).await;
             });
+            usage_count::start(data_root.clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

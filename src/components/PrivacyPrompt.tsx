@@ -34,7 +34,7 @@ export function PrivacyPrompt() {
         </>
       }
     >
-      <p>Cairn can send anonymous data to help fix bugs. Nothing is sent unless you turn it on, and you can change this later in Settings.</p>
+      <p>Cairn counts how many people use it with one anonymous ping a day: a random ID, the version and your OS. Anything more is only sent if you turn it on below, and you can change this later in Settings.</p>
       <Switch checked={usage} onChange={setUsage} label="Anonymous usage: app opens, game launches and installs, with version and OS" />
       <Switch checked={crashes} onChange={setCrashes} label="Crash and error reports" />
       <p className="small muted">Account names, worlds and files are never included.</p>
