@@ -43,6 +43,7 @@ public final class CairnTitle {
     }
 
     public void render(CairnClient.Canvas canvas, int width, int height, int mx, int my) {
+        if (client != null) canvas = client.menuCanvas(canvas);
         long now = System.nanoTime();
         if (openedAt == 0 || now - lastFrame > 500_000_000L) { openedAt = now; motion.clear(); }
         seconds = lastFrame == 0 ? 1 / 60f : Math.min(.1f, (now - lastFrame) / 1e9f);

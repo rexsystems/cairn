@@ -254,6 +254,19 @@ public final class CairnFabricMapped implements ClientModInitializer {
                 com.mojang.blaze3d.systems.RenderSystem.enableBlend();
                 GuiComponent.blit(pose, x, y, width, height, u0 * textureWidth, v0 * textureHeight, width, height, textureWidth, textureHeight);
             }
+            public int guiScale() { return (int) Math.round(Minecraft.getInstance().getWindow().getGuiScale()); }
+            public void glyphs(String key, int textureWidth, int textureHeight, float x, float y, float scale, int[] cells, int count, int color) {
+                net.minecraft.resources.ResourceLocation id = texture(key);
+                if (id == null) return;
+                Minecraft.getInstance().getTextureManager().bind(id);
+                com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+                com.mojang.blaze3d.systems.RenderSystem.defaultBlendFunc();
+                com.mojang.blaze3d.systems.RenderSystem.color4f((color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f, (color & 255) / 255f, (color >>> 24) / 255f);
+                pose.pushPose(); pose.translate(x, y, 0); pose.scale(scale, scale, 1);
+                for (int i = 0, o = 0; i < count; i++, o += 6) GuiComponent.blit(pose, cells[o], cells[o + 1], cells[o + 2], cells[o + 3], cells[o + 4], cells[o + 5], textureWidth, textureHeight);
+                pose.popPose();
+                com.mojang.blaze3d.systems.RenderSystem.color4f(1, 1, 1, 1);
+            }
         };
     }
     public static void hud(PoseStack graphics) {

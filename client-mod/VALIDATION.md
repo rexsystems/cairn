@@ -111,3 +111,8 @@ Cloud sync was checked against a local Worker (`cairn-cloud`, `npm test`). Real 
 - The **Minecraft menu** switch opens vanilla's title screen and saves `TITLE_TWEAKER.enabled=false`; turning **Cairn main menu** back on in Settings saves `true` and the Cairn title returns.
 - Lag spikes: a Java Flight Recorder profile on 26.4.1 while exploring showed RexWorldMap rendering whole 512×512 map regions and compressing/writing region files on the render thread. RexWorldMap now renders minimap regions and saves regions on background threads, reads the accent color off the render thread and looks each region up once per frame. Cairn's own HUD and menus were a small share of render time.
 - `node scripts/build.mjs test`, all modern, mapped and Forge builds, and `cargo test --lib` (188 passed) succeeded.
+
+## Smooth font, 28 December 2026
+
+- Inter glyph atlases (1x to 6x) drawn through each adapter's tinted texture blit. Checked in game on 26.4.1, Fabric 1.21.11, Fabric 1.20.1, Fabric 1.16.5 (title screen) and Forge 1.8.9: Settings, Modules and the title screen use the smooth font; turning on **Smooth font on the HUD** switches the HUD widgets (checked on 26.4.1 and Forge 1.8.9).
+- Fabric 1.16.5 could not join a server: the inventory-drop mixin expected `void` but 1.16.5's `handleInventoryMouseClick` returns an `ItemStack`, so the whole class failed to transform. It now has one injector per return type. In this test machine, 1.16.5 then crashes while drawing chunks even with no mods installed, so 1.16.5 in-world rendering stays unchecked here.

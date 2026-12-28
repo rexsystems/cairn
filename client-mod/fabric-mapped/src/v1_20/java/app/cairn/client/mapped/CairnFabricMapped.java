@@ -235,6 +235,18 @@ public final class CairnFabricMapped implements ClientModInitializer {
                 int textureWidth = Math.round(width / (u1 - u0)), textureHeight = Math.round(height / (v1 - v0));
                 if (id != null) graphics.blit(id, x, y, width, height, u0 * textureWidth, v0 * textureHeight, width, height, textureWidth, textureHeight);
             }
+            public int guiScale() { return (int) Math.round(Minecraft.getInstance().getWindow().getGuiScale()); }
+            public void glyphs(String key, int textureWidth, int textureHeight, float x, float y, float scale, int[] cells, int count, int color) {
+                net.minecraft.resources.ResourceLocation id = texture(key);
+                if (id == null) return;
+                com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+                com.mojang.blaze3d.systems.RenderSystem.defaultBlendFunc();
+                graphics.setColor((color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f, (color & 255) / 255f, (color >>> 24) / 255f);
+                graphics.pose().pushPose(); graphics.pose().translate(x, y, 0); graphics.pose().scale(scale, scale, 1);
+                for (int i = 0, o = 0; i < count; i++, o += 6) graphics.blit(id, cells[o], cells[o + 1], cells[o + 2], cells[o + 3], cells[o + 4], cells[o + 5], textureWidth, textureHeight);
+                graphics.pose().popPose();
+                graphics.setColor(1, 1, 1, 1);
+            }
         };
     }
     public static void hud(GuiGraphics graphics) {

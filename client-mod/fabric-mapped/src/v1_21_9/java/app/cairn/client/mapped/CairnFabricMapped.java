@@ -279,6 +279,14 @@ public final class CairnFabricMapped implements ClientModInitializer {
                 Identifier id = texture(key);
                 if (id != null) graphics.blit(id, x, y, x + width, y + height, u0, u1, v0, v1);
             }
+            public int guiScale() { return (int) Math.round((double) Minecraft.getInstance().getWindow().getGuiScale()); }
+            public void glyphs(String key, int textureWidth, int textureHeight, float x, float y, float scale, int[] cells, int count, int color) {
+                Identifier id = texture(key);
+                if (id == null) return;
+                graphics.pose().pushMatrix(); graphics.pose().translate(x, y).scale(scale, scale);
+                for (int i = 0, o = 0; i < count; i++, o += 6) graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, id, cells[o], cells[o + 1], cells[o + 2], cells[o + 3], cells[o + 4], cells[o + 5], textureWidth, textureHeight, color);
+                graphics.pose().popMatrix();
+            }
         };
     }
     public static void hud(GuiGraphics graphics) {

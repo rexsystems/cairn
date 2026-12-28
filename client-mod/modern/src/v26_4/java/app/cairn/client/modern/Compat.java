@@ -13,6 +13,9 @@ final class Compat {
         com.mojang.blaze3d.platform.NativeImage.read(png).close(); // reject broken PNGs before the texture manager sees them
         Minecraft.getInstance().getTextureManager().registerProvider(id, new net.minecraft.client.renderer.texture.Base64TextureProvider2d(java.util.Base64.getEncoder().encodeToString(png)));
     }
+    static void glyph(GuiGraphicsExtractor graphics, Identifier id, int x, int y, int u, int v, int w, int h, int textureWidth, int textureHeight, int color) {
+        graphics.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, id, x, y, u, v, w, h, textureWidth, textureHeight, color);
+    }
     static KeyEvent key(int code) { return new KeyEvent(code, 0, 0, false); }
     static boolean keyDown(int code) { return com.mojang.blaze3d.platform.InputConstants.isKeyDown(code); }
     static void textFocus(Object screen, boolean on) { Minecraft.getInstance().textInputManager().onTextInputFocusChange(screen, on); }

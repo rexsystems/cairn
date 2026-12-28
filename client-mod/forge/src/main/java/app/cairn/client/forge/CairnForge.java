@@ -332,6 +332,28 @@ public final class CairnForge {
             mc.getTextureManager().bindTexture(id);
             Gui.drawModalRectWithCustomSizedTexture(x, y, u0 * textureWidth, v0 * textureHeight, width, height, textureWidth, textureHeight);
         }
+        /** Same rule as ScaledResolution, whose constructor differs between 1.8 releases. */
+        public int guiScale() {
+            int scale = 1, limit = mc.gameSettings.guiScale == 0 ? 1000 : mc.gameSettings.guiScale;
+            while (scale < limit && mc.displayWidth / (scale + 1) >= 320 && mc.displayHeight / (scale + 1) >= 240) scale++;
+            if (mc.isUnicode() && scale % 2 != 0 && scale != 1) scale--;
+            return scale;
+        }
+        public void glyphs(String key, int textureWidth, int textureHeight, float x, float y, float scale, int[] cells, int count, int color) {
+            net.minecraft.util.ResourceLocation id = texture(key);
+            if (id == null) return;
+            mc.getTextureManager().bindTexture(id);
+            net.minecraft.client.renderer.GlStateManager.enableBlend();
+            net.minecraft.client.renderer.GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+            net.minecraft.client.renderer.GlStateManager.enableTexture2D();
+            net.minecraft.client.renderer.GlStateManager.color((color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f, (color & 255) / 255f, (color >>> 24) / 255f);
+            net.minecraft.client.renderer.GlStateManager.pushMatrix();
+            net.minecraft.client.renderer.GlStateManager.translate(x, y, 0);
+            net.minecraft.client.renderer.GlStateManager.scale(scale, scale, 1);
+            for (int i = 0, o = 0; i < count; i++, o += 6) Gui.drawModalRectWithCustomSizedTexture(cells[o], cells[o + 1], cells[o + 2], cells[o + 3], cells[o + 4], cells[o + 5], textureWidth, textureHeight);
+            net.minecraft.client.renderer.GlStateManager.popMatrix();
+            net.minecraft.client.renderer.GlStateManager.color(1, 1, 1, 1);
+        }
     };
     @SubscribeEvent public void render(RenderGameOverlayEvent.Post event) {
         if (event.type != RenderGameOverlayEvent.ElementType.ALL || mc.thePlayer == null || mc.gameSettings.hideGUI || mc.currentScreen instanceof Menu) return;

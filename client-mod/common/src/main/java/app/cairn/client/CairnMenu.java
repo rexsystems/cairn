@@ -1028,6 +1028,13 @@ final class CairnMenu {
         final boolean deaths = !"false".equals(client.option("waypoints.death", "true"));
         settingToggle(canvas, deaths, x + w / 2, row, () -> client.setOption("waypoints.death", String.valueOf(!deaths)));
         canvas.text("Death waypoints", x + w / 2 + 70, row + 7, Ui.MUTED);
+        row += 30;
+        final boolean smooth = client.smoothMenus();
+        settingToggle(canvas, smooth, x, row, () -> client.setOption("ui.font", smooth ? "minecraft" : "smooth"));
+        canvas.text(fit(canvas, "Smooth font (off: Minecraft's)", w / 2 - 74), x + 70, row + 7, Ui.MUTED);
+        final boolean smoothHud = client.smoothHud();
+        settingToggle(canvas, smoothHud, x + w / 2, row, () -> client.setOption("hud.font", smoothHud ? "minecraft" : "smooth"));
+        canvas.text(fit(canvas, "Smooth font on the HUD", w / 2 - 74), x + w / 2 + 70, row + 7, Ui.MUTED);
         row += 38;
         if (client.keysManaged()) {
             section(canvas, "Keys", "Click, then press a key. Escape clears.", x, row, w);

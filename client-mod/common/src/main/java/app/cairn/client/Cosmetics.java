@@ -414,7 +414,7 @@ public final class Cosmetics {
         return null;
     }
     /** PNG bytes for a texture key; adapters upload them once and keep their own handle. */
-    public byte[] texture(String key) { return textures.get(key); }
+    public byte[] texture(String key) { return key.startsWith("font/") ? SmoothFont.png(key) : textures.get(key); }
 
     private void loadCape(String cape, String url, int frames) {
         if (!loading.add("cape/" + cape)) return;

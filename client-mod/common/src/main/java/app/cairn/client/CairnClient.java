@@ -14,6 +14,13 @@ public final class CairnClient {
         /** Draws part of a cosmetics texture key; adapters without image support skip it. */
         default void image(String texture, int x, int y, int width, int height, float u0, float v0, float u1, float v1) { }
         default void icon(Object icon, int x, int y, int size) { if (icon instanceof String) image((String) icon, x, y, size, size, 0, 0, 1, 1); }
+        /** Window pixels per GUI unit; 0 when the adapter can't draw glyphs, so text stays Minecraft's. */
+        default int guiScale() { return 0; }
+        /**
+         * Draws glyph cells from a white atlas tinted with color. Each cell is dx, dy, u, v, w, h in atlas
+         * pixels; a cell lands at x + dx * scale, y + dy * scale in GUI units.
+         */
+        default void glyphs(String texture, int textureWidth, int textureHeight, float x, float y, float scale, int[] cells, int count, int color) { }
     }
     public static final class HudRow {
         public final Object icon;
@@ -259,6 +266,7 @@ public final class CairnClient {
     }
     void setOption(String key, String value) {
         if (value == null) config.remove(key); else config.setProperty(key, value);
+        if ("hud.font".equals(key)) for (Module module : MODULES) state(module).clippedSource = null; // widths change with the font
         save();
     }
     // Builds before the flow layout saved these fixed slots for every module, so they mean "never moved".
@@ -921,7 +929,13 @@ public final class CairnClient {
             if (nx > 0) { canvas.rect(dx, depthY, nx, height - depthY * 2, color); canvas.rect(width - dx - nx, depthY, nx, height - depthY * 2, color); }
         }
     }
+    /** Smooth font for Cairn's menus and title screen (on unless turned off in Settings). */
+    public boolean smoothMenus() { return !"minecraft".equals(option("ui.font", "smooth")); }
+    /** Smooth font for HUD widgets (off unless turned on in Settings). */
+    public boolean smoothHud() { return "smooth".equals(option("hud.font", "minecraft")); }
+    public Canvas menuCanvas(Canvas canvas) { return smoothMenus() ? SmoothFont.wrap(canvas) : canvas; }
     public void renderHud(Canvas canvas, int width, int height) {
+        if (smoothHud()) canvas = SmoothFont.wrap(canvas);
         viewportWidth = width; viewportHeight = height;
         counters();
         float zoomed = editing ? 0 : zoomAmount();
@@ -961,8 +975,10 @@ public final class CairnClient {
     }
     public void renderMenu(Canvas canvas, int width, int height, int mouseX, int mouseY) {
         viewportWidth = width; viewportHeight = height;
+        Canvas hudCanvas = canvas;
+        canvas = menuCanvas(canvas);
         if (editing) {
-            renderHud(canvas, width, height);
+            renderHud(hudCanvas, width, height);
             if (!editorTools) return;
             if (dragging != null) {
                 int x = x(dragging, width), y = y(dragging, height);
