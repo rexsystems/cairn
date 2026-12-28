@@ -328,6 +328,7 @@ public final class CairnFabric implements ClientModInitializer {
         @Override protected void init() {
             super.init();
             view = new app.cairn.client.CairnTitle();
+            view.configure(client, () -> { if (client.cairnTitle()) client.toggle(app.cairn.client.CairnClient.Module.TITLE_TWEAKER); minecraft.gui.setScreen(new net.minecraft.client.gui.screens.TitleScreen()); });
             nativeAction("menu.singleplayer", "Singleplayer"); nativeAction("menu.multiplayer", "Multiplayer");
             view.add("Cairn Settings", () -> { minecraft.gui.setScreen(new Menu()); client.openModules(); }, true);
             view.add("Cosmetics", () -> { minecraft.gui.setScreen(new Menu()); client.openCosmetics(); }, true);

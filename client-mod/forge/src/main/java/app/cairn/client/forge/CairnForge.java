@@ -343,7 +343,7 @@ public final class CairnForge {
     private final class Title extends net.minecraft.client.gui.GuiMainMenu {
         private app.cairn.client.CairnTitle view;
         @Override public void initGui() {
-            super.initGui(); view = new app.cairn.client.CairnTitle();
+            super.initGui(); view = new app.cairn.client.CairnTitle(); view.configure(client, () -> { if (client.cairnTitle()) client.toggle(app.cairn.client.CairnClient.Module.TITLE_TWEAKER); mc.displayGuiScreen(new net.minecraft.client.gui.GuiMainMenu()); });
             nativeAction(1, "Singleplayer"); nativeAction(2, "Multiplayer");
             view.add("Cairn Settings", () -> { mc.displayGuiScreen(new Menu()); client.openModules(); }, true);
             view.add("Cosmetics", () -> { mc.displayGuiScreen(new Menu()); client.openCosmetics(); }, true);

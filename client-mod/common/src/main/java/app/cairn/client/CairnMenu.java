@@ -15,7 +15,22 @@ final class CairnMenu {
     static final String[] PAGES = { "modules", "cosmetics", "friends", "waypoints", "cloud", "prefs" };
     private static final String[] PAGE_LABELS = { "Modules", "Cosmetics", "Friends", "Waypoints", "Cloud", "Settings" };
     private String pageName = "modules";
-    private long lastFrame, openedAt;
+    private long lastFrame, openedAt, viewChangedAt;
+    private String lastView;
+    /** Draws through another canvas with faded colours and a sideways offset, for page transitions. */
+    private static final class Fade implements Canvas {
+        private final Canvas to; private final float alpha; private final int dx;
+        Fade(Canvas to, float alpha, int dx) { this.to = to; this.alpha = alpha; this.dx = dx; }
+        private int fade(int color) { return Ui.alpha(color, alpha); }
+        public void rect(int x, int y, int w, int h, int color) { to.rect(x + dx, y, w, h, fade(color)); }
+        // Text never goes below a faint alpha: old versions draw alpha 0 as fully opaque.
+        private int fadeText(int color) { return Ui.alpha(color, Math.max(.1f, alpha)); }
+        public void text(String text, int x, int y, int color) { to.text(text, x + dx, y, fadeText(color)); }
+        public void textScaled(String text, int x, int y, int color, float scale, boolean shadow) { to.textScaled(text, x + dx, y, fadeText(color), scale, shadow); }
+        public int textWidth(String text) { return to.textWidth(text); }
+        public void image(String texture, int x, int y, int w, int h, float u0, float v0, float u1, float v1) { if (alpha >= .5f) to.image(texture, x + dx, y, w, h, u0, v0, u1, v1); }
+        public void icon(Object icon, int x, int y, int size) { if (alpha >= .5f) to.icon(icon, x + dx, y, size); }
+    }
     private float navY = -1, openProgress;
     private final Map<String, Float> motion = new HashMap<String, Float>();
     private int waypointsScroll;
@@ -227,15 +242,20 @@ final class CairnMenu {
             canvas.rect(x + 2, y + h - 2, w - 4, 1, Ui.accent);
         }
     }
+    private static int cornerInset(int r, int row) { return r - (int) Math.sqrt(r * r - (r - row - 1) * (r - row - 1)); }
     static void rounded(Canvas canvas, int x, int y, int w, int h, int radius, int color) {
         int r = Math.min(radius, Math.min(w, h) / 2);
         if (w <= 0 || h <= 0) return;
-        // No two rectangles overlap, so translucent (glass) fills stay even.
+        // No two rectangles overlap, so translucent (glass) fills stay even. Corner rows with the same
+        // inset are merged into one rectangle, which keeps the draw count low on every frame.
         canvas.rect(x, y + r, w, h - r * 2, color);
-        for (int row = 0; row < r; row++) {
-            int inset = r - (int) Math.sqrt(r * r - (r - row - 1) * (r - row - 1));
-            canvas.rect(x + inset, y + row, w - inset * 2, 1, color);
-            canvas.rect(x + inset, y + h - row - 1, w - inset * 2, 1, color);
+        int row = 0;
+        while (row < r) {
+            int inset = cornerInset(r, row), end = row + 1;
+            while (end < r && cornerInset(r, end) == inset) end++;
+            canvas.rect(x + inset, y + row, w - inset * 2, end - row, color);
+            canvas.rect(x + inset, y + h - end, w - inset * 2, end - row, color);
+            row = end;
         }
     }
     private void navigation(Canvas canvas, String label, int x, int y, int w, boolean selected, Runnable action) {
@@ -296,6 +316,12 @@ final class CairnMenu {
         if (rail) sidebar(canvas, x, top, side, h);
         int cx = x + side + 14, cw = w - side - 28;
         int headerY = top + 12;
+        String view = pageName + (details ? ":" + client.selected().name() : "") + (colorSetting != null ? ":color" : "");
+        if (!view.equals(lastView)) { if (lastView != null) viewChangedAt = now; lastView = view; }
+        float shown = animate ? Ui.ease((now - viewChangedAt) / 200e6f) : 1;
+        Canvas full = canvas;
+        // New pages fade in, so moving around the menu never snaps.
+        if (shown < 1) canvas = new Fade(canvas, shown, 0);
         String title = details && pageName.equals("modules") ? client.selected().title : PAGE_LABELS[Arrays.asList(PAGES).indexOf(pageName)];
         canvas.textScaled(title, cx, headerY + 1, TEXT, 1.5f, false);
         canvas.text(fit(canvas, subtitle(), cw - 150), cx, headerY + 17, Ui.FAINT);
@@ -312,7 +338,7 @@ final class CairnMenu {
             }
         }
         int pageTop = headerY + (rail ? 36 : 36 + navRows * 21);
-        canvas.rect(cx, pageTop - 6, cw, 1, Ui.EDGE);
+        full.rect(cx, pageTop - 6, cw, 1, Ui.EDGE);
         int pageH = bottom - 12 - pageTop;
         if (colorSetting != null) { colorPicker(canvas, cx, pageTop, cw, pageH); return; }
         if (pageName.equals("cosmetics")) { cosmeticsPage(canvas, cx, pageTop, cw, pageH); return; }
@@ -994,7 +1020,7 @@ final class CairnMenu {
         canvas.text("Animations", x + 70, row + 7, Ui.MUTED);
         final boolean title = client.enabled(Module.TITLE_TWEAKER);
         settingToggle(canvas, title, x + w / 2, row, () -> client.toggle(Module.TITLE_TWEAKER));
-        canvas.text("Cairn title screen", x + w / 2 + 70, row + 7, Ui.MUTED);
+        canvas.text(fit(canvas, "Cairn main menu (off: Minecraft's)", w / 2 - 74), x + w / 2 + 70, row + 7, Ui.MUTED);
         row += 30;
         final boolean cosmeticsShown = client.cosmetics.visible();
         settingToggle(canvas, cosmeticsShown, x, row, () -> client.cosmetics.visible(!cosmeticsShown));

@@ -104,3 +104,10 @@ Each of these was launched headlessly (Xvfb, Vulkan lavapipe on 26.x, software O
 The other versions were built, but not launched in this round. The 1.21.11 launch found two defects in every mapped Fabric jar shipped before this rebuild: the mouse-turn redirect and the 1.16.5 gamma redirect named mojmap members that the refmap did not map, and the 1.21.11 boss bar hook named a 26.x method. Both crashed the game at start. The redirects now name the stable intermediary members (`class_746.method_5872`, `class_315.field_1840`) and the boss bar hook uses `render`; a static check of every mapped mixin against the Mojang mappings finds no other missing method or target.
 
 Cloud sync was checked against a local Worker (`cairn-cloud`, `npm test`). Real Microsoft sign-in to the deployed service was not exercised, since the test clients are offline accounts.
+
+## Main menu switch and smoothness, 28 December 2026
+
+- New Cairn title screen checked in game on 26.4.1 and Forge 1.8.9 (after disconnecting from a test server).
+- The **Minecraft menu** switch opens vanilla's title screen and saves `TITLE_TWEAKER.enabled=false`; turning **Cairn main menu** back on in Settings saves `true` and the Cairn title returns.
+- Lag spikes: a Java Flight Recorder profile on 26.4.1 while exploring showed RexWorldMap rendering whole 512×512 map regions and compressing/writing region files on the render thread. RexWorldMap now renders minimap regions and saves regions on background threads, reads the accent color off the render thread and looks each region up once per frame. Cairn's own HUD and menus were a small share of render time.
+- `node scripts/build.mjs test`, all modern, mapped and Forge builds, and `cargo test --lib` (188 passed) succeeded.

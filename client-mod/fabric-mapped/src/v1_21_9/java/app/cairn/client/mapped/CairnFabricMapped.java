@@ -291,7 +291,7 @@ public final class CairnFabricMapped implements ClientModInitializer {
     private static final class Title extends net.minecraft.client.gui.screens.TitleScreen {
         private app.cairn.client.CairnTitle view;
         @Override protected void init() {
-            super.init(); view = new app.cairn.client.CairnTitle();
+            super.init(); view = new app.cairn.client.CairnTitle(); view.configure(client, () -> { if (client.cairnTitle()) client.toggle(app.cairn.client.CairnClient.Module.TITLE_TWEAKER); minecraft.setScreen(new net.minecraft.client.gui.screens.TitleScreen()); });
             nativeAction("menu.singleplayer", "Singleplayer"); nativeAction("menu.multiplayer", "Multiplayer");
             view.add("Cairn Settings", () -> { minecraft.setScreen(new Menu()); client.openModules(); }, true);
             view.add("Cosmetics", () -> { minecraft.setScreen(new Menu()); client.openCosmetics(); }, true);
