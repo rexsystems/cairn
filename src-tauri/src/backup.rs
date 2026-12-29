@@ -6,7 +6,7 @@ use crate::util;
 use anyhow::{bail, Context, Result};
 use std::fs::File;
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use zip::write::SimpleFileOptions;
 
 const SKIP: &[&str] = &[".cairn/logs", "crash-reports", "logs", "natives", ".DS_Store"];
@@ -96,7 +96,8 @@ pub fn restore(paths: &Paths, zip_path: &Path, task: &Task) -> Result<Instance> 
         if name == "cairn-backup.json" || name.ends_with('/') {
             continue;
         }
-        if name.contains("..") {
+        // An absolute path would replace `dest` in the join below and write anywhere on disk.
+        if !Path::new(&name).components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir)) {
             bail!("refusing unsafe path in backup: {name}");
         }
         let out = dest.join(&name);
@@ -116,4 +117,39 @@ pub fn restore(paths: &Paths, zip_path: &Path, task: &Task) -> Result<Instance> 
         inst = disk;
     }
     Ok(inst)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn backup_with(dir: &Path, entry: &str) -> PathBuf {
+        let file = dir.join("backup.zip");
+        let mut zip = zip::ZipWriter::new(File::create(&file).unwrap());
+        let opts = SimpleFileOptions::default();
+        let meta = serde_json::json!({ "cairnBackup": 1, "instance": Instance { name: "Test".into(), mc_version: "1.21.1".into(), loader: "vanilla".into(), ..Default::default() } });
+        zip.start_file("cairn-backup.json", opts).unwrap();
+        zip.write_all(meta.to_string().as_bytes()).unwrap();
+        zip.start_file(entry, opts).unwrap();
+        zip.write_all(b"from the backup").unwrap();
+        zip.finish().unwrap();
+        file
+    }
+
+    #[test]
+    fn restore_stays_inside_the_instance() {
+        let root = std::env::temp_dir().join(format!("cairn-restore-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let paths = Paths::at(&root.join("data"));
+        let outside = root.join("outside.txt");
+        for entry in [outside.to_string_lossy().into_owned(), "../../../outside.txt".into(), "mods/../../../../outside.txt".into()] {
+            let file = backup_with(&root, &entry);
+            assert!(restore(&paths, &file, &Task::headless("test")).is_err(), "{entry} was accepted");
+            assert!(!outside.exists(), "{entry} was written outside the instance");
+        }
+        let file = backup_with(&root, "config/a..b.txt");
+        let inst = restore(&paths, &file, &Task::headless("test")).unwrap();
+        assert_eq!(std::fs::read(inst.dir(&paths).join("config/a..b.txt")).unwrap(), b"from the backup");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }
