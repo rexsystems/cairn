@@ -176,9 +176,44 @@ public final class CosmeticsTest {
         }
     }
 
+    private static void wardrobe(Path parent) throws Exception {
+        Path pack=Files.createTempDirectory(parent,"wardrobe-");
+        Path instance=Files.createTempDirectory(parent,"game-");
+        Files.createDirectories(pack.resolve("capes"));
+        Files.createDirectories(pack.resolve("hats"));
+        Files.write(pack.resolve("catalog.json"),("[{\"id\":\"capes/a\"},{\"id\":\"hats/b\"},{\"id\":\"../invalid\"}]").getBytes(StandardCharsets.UTF_8));
+        Files.write(pack.resolve("capes/a.png"),strip(64,2));
+        Files.write(pack.resolve("hats/b.png"),strip(64,1));
+        Files.write(pack.resolve("hats/b.json"),"[0,0,0,0,0,1,0,0,1,0,1,1,0,1,1,0,1,0,0,1]".getBytes(StandardCharsets.UTF_8));
+        System.setProperty("cairn.wardrobe",pack.toString());
+        try {
+            CairnClient client=new CairnClient(instance);
+            Wardrobe local=client.cosmetics.wardrobe;
+            check(local.catalog.size()==2,"Only valid local IDs");
+            for (Wardrobe.Piece item:local.catalog) local.toggle(item);
+            waitFor(()->local.texture(local.selected("capes"))!=null && local.selected("hats").mesh!=null,"Local cape and mesh load");
+            client.cosmetics.toggle("animate",true);
+            check(local.texture(local.selected("capes")).endsWith("/0"),"Static cape frame");
+            CairnClient restored=new CairnClient(instance);
+            check(restored.cosmetics.wardrobe.worn().size()==2 && !restored.cosmetics.setting("animate",true),"Wardrobe survives restart");
+            local.toggle(local.selected("hats"));
+            check(local.selected("hats")==null,"Remove one piece");
+            Canvas canvas=new Canvas(640,360);
+            openCosmetics(client,canvas);
+            for(String tab:new String[]{"Local","Display"}) {
+                int[] pos=canvas.positions.get(tab);
+                client.mouseDown(640,360,pos[0]+1,pos[1]+1);
+                canvas.labels.clear();
+                client.renderMenu(canvas,640,360,0,0);
+                check(canvas.labels.contains(tab.equals("Local")?"Worn":"Only my cosmetics"),"Switch to "+tab);
+            }
+        } finally { System.clearProperty("cairn.wardrobe"); }
+    }
+
     public static void main(String[] args) throws Exception {
         Path directory = Files.createTempDirectory("cairn-cosmetics-test-");
         units();
+        wardrobe(directory);
         offline(directory);
         server(directory);
         System.out.println("Cosmetics tests passed.");

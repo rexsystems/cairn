@@ -109,3 +109,11 @@ HUD state is parsed once when the mod starts. Text layout is cached until conten
 ## Adapter boundaries
 
 `common` owns settings, module state, search, menu, HUD rendering and editing. `forge` uses legacy events and MCP/SRG remapping through Unimined. `fabric-mapped` targets the obfuscated 1.16.5, 1.20.1, 1.20.4, 1.21.1 and 1.21.11 APIs through three adapter families (`src/v1_16`, `src/v1_20`, `src/v1_21_9`), per-version HUD mixins where the `Gui` signature differs, and intermediary remapping. `modern` targets the unobfuscated 26.3 API. Compatibility is not inferred merely because another version number is newer.
+
+## Local wardrobe on Fabric 26.x
+
+Right Shift → Cosmetics → Local lists the installed pack. Click an item to wear it and click it again to remove it. Select a category with the arrows and scroll to see more. Local items appear only on your player on this computer. The Display tab controls visibility, animated cape frames, badges, local models, elytra textures and motion. The Online tab retains server equipment.
+
+To install your own pack, run `python3 client-mod/cosmetics/import_pack.py path/to/pack` with Pillow installed. This replaces the local catalog in `~/.cairn/cosmetics`. Restart Minecraft to reload it. For a separate pack, use `--dest DIRECTORY` and set `-Dcairn.wardrobe=DIRECTORY` on the game JVM.
+
+Use category folders named `capes`, `wings`, `hats`, `face`, `back`, `pets`, `auras`, `arm`, `boots` and `shields`. Filenames accept ASCII letters, numbers, underscores and hyphens. Supply PNG, WebP or AVIF textures. Capes use the 64×32 Minecraft UV layout with optional vertical animation strips. Each other texture needs a matching `.geo.json` Bedrock cube model in player coordinates (16 units per block, feet at zero). The importer reads the first geometry, static bone rotations and UVs. It does not import animation tracks, meshes other than cubes or individual limb rigging. Animated image files use their first frame.

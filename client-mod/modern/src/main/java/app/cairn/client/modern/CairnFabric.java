@@ -14,6 +14,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import java.util.Locale;
 import app.cairn.client.Cosmetics;
+import app.cairn.client.Wardrobe;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -66,16 +67,53 @@ public final class CairnFabric implements ClientModInitializer {
     public static void dress(Avatar entity, AvatarRenderState state) {
         if (!(entity instanceof AbstractClientPlayer)) return;
         Cosmetics.Look look = look(entity);
-        if (look == null) return;
-        Identifier cape = texture(client.cosmetics.capeTexture(look));
+        if (client == null || !client.cosmetics.visible() || !client.cosmetics.setting("capes", true)) return;
+        Wardrobe wardrobe = client.cosmetics.wardrobe;
+        String local = entity == Minecraft.getInstance().player && client.cosmetics.setting("local", true)
+            ? wardrobe.texture(wardrobe.selected("capes")) : null;
+        Identifier cape = texture(local == null ? client.cosmetics.capeTexture(look) : local);
         if (cape != null && state.skin != null) {
             PlayerSkin skin = state.skin;
-            state.skin = new PlayerSkin(skin.body(), CAPE_ASSETS.computeIfAbsent(cape, id -> new ClientAsset.ResourceTexture(id, id)), skin.elytra(), skin.model(), skin.secure());
+            var asset = CAPE_ASSETS.computeIfAbsent(cape, id -> new ClientAsset.ResourceTexture(id, id));
+            state.skin = new PlayerSkin(skin.body(), asset, client.cosmetics.setting("elytra", false) ? asset : skin.elytra(), skin.model(), skin.secure());
         }
     }
+    private static void localModels(AvatarRenderState state, PoseStack pose, SubmitNodeCollector collector) {
+        Minecraft mc = Minecraft.getInstance();
+        if (client == null || mc.player == null || mc.player.getId() != state.id || state.isInvisible
+                || !client.cosmetics.visible() || !client.cosmetics.setting("local", true)) return;
+        Wardrobe wardrobe = client.cosmetics.wardrobe;
+        for (Wardrobe.Piece item : wardrobe.worn()) {
+            float[] vertices = item.mesh;
+            if (vertices == null) continue;
+            Identifier skin = texture(wardrobe.texture(item));
+            if (skin == null) continue;
+            pose.pushPose();
+            pose.scale(state.scale / 16f, state.scale / 16f, state.scale / 16f);
+            Compat.face(pose, new org.joml.Quaternionf().rotateY((float)Math.toRadians(180 - state.bodyRot)));
+            if (state.hasPose(net.minecraft.world.entity.Pose.CROUCHING)) pose.translate(0, -3, 0);
+            if (item.slot.equals("hats") || item.slot.equals("face")) {
+                pose.translate(0, 24, 0);
+                Compat.face(pose, new org.joml.Quaternionf().rotateY((float)Math.toRadians(-state.yRot))
+                    .rotateX((float)Math.toRadians(-state.xRot)));
+                pose.translate(0, -24, 0);
+            }
+            if (client.cosmetics.setting("motion", true) && (item.slot.equals("pets") || item.slot.equals("auras")))
+                pose.translate(0, (float)Math.sin(state.ageInTicks * .12f) * .65f, 0);
+            int light = state.lightCoords;
+            collector.submitCustomGeometry(pose, RenderTypes.text(skin), (matrix, buffer) -> {
+                for (int i = 0; i < vertices.length; i += 5)
+                    buffer.addVertex(matrix, vertices[i], vertices[i+1], vertices[i+2]).setColor(-1)
+                        .setUv(vertices[i+3], vertices[i+4]).setLight(light);
+            });
+            pose.popPose();
+        }
+    }
+
     /** Mirrors vanilla's name tag transform so the logo badge sits just left of the name. */
     public static void badge(AvatarRenderState state, PoseStack pose, SubmitNodeCollector collector, CameraRenderState camera) {
         Minecraft mc = Minecraft.getInstance();
+        localModels(state, pose, collector);
         if (client == null || state.nameTag == null || state.nameTagAttachment == null || mc.level == null) return;
         Identifier icon = texture(client.cosmetics.badgeTexture(look(mc.level.getEntity(state.id))));
         if (icon == null) return;

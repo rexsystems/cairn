@@ -66,6 +66,13 @@ public final class Cosmetics {
     private final java.util.concurrent.atomic.AtomicBoolean beatQueued = new java.util.concurrent.atomic.AtomicBoolean();
     private long generation;
 
+    public final Wardrobe wardrobe;
+    public boolean setting(String key, boolean fallback) {
+        return Boolean.parseBoolean(client.option("cosmetics."+key,String.valueOf(fallback)));
+    }
+    void toggle(String key, boolean fallback) {
+        client.setOption("cosmetics."+key,String.valueOf(!setting(key,fallback)));
+    }
     Cosmetics(CairnClient client) {
         this.client = client;
         String raw = System.getProperty("cairn.cosmetics.url");
@@ -79,6 +86,8 @@ public final class Cosmetics {
         }
         base = url; urlProblem = problem;
         loadCatalog();
+        wardrobe=new Wardrobe(client,java.nio.file.Paths.get(System.getProperty("cairn.wardrobe",
+            System.getProperty("user.home")+"/.cairn/cosmetics")),task->background(task,0),textures);
         status = base != null ? "Waiting for the game to sign in" : problem != null ? problem : "No cosmetics server set. Add one in the Cairn launcher settings.";
     }
 
@@ -330,7 +339,7 @@ public final class Cosmetics {
     public Look look(String rawUuid) {
         if (base == null || !visible()) return null;
         String id = compactUuid(rawUuid);
-        if (id == null) return null;
+        if (id == null || (setting("onlySelf",false) && !id.equals(uuid))) return null;
         Entry entry = looks.get(id);
         long now = System.currentTimeMillis();
         if (entry == null || entry.expires < now) pending.add(id);
@@ -380,7 +389,7 @@ public final class Cosmetics {
 
     /** Texture key of the cape frame to draw now, or null until its frames are loaded. */
     public String capeTexture(Look look) {
-        if (look == null || look.cape == null) return null;
+        if (!setting("capes",true) || look == null || look.cape == null) return null;
         return frameKey(look.cape, look.capeUrl, look.frames, look.frameMs, System.currentTimeMillis());
     }
     /** Same, for a catalog item or the player's own upload shown in the menu. */
@@ -393,11 +402,11 @@ public final class Cosmetics {
     private String frameKey(String cape, String url, int frames, int frameMs, long now) {
         Integer loaded = capeFrames.get(cape);
         if (loaded == null) { loadCape(cape, url, frames); return null; }
-        return "cape/" + cape + "/" + frame(now, loaded, frameMs);
+        return "cape/" + cape + "/" + (setting("animate",true) ? frame(now, loaded, frameMs) : 0);
     }
     /** Animated capes use wall-clock time so every client shows the same frame. */
     static int frame(long now, int frames, int frameMs) { return frames <= 1 ? 0 : (int) (now / Math.max(50, frameMs) % frames); }
-    public String badgeTexture(Look look) { return look == null ? null : badgeTexture(look.badge); }
+    public String badgeTexture(Look look) { return look == null || !setting("badges",true) ? null : badgeTexture(look.badge); }
     public String badgeTexture(String badge) {
         if (badge == null || badge.equals("none") || !ID.matcher(badge).matches()) return null;
         String key = "badge/" + badge;

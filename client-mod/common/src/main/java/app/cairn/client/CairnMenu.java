@@ -549,15 +549,73 @@ final class CairnMenu {
         for (Cosmetics.Item item : cosmetics.capes()) if (item.id.equals(id)) return item.name;
         return id;
     }
+    private int wardrobePage, wardrobeCategory;
+    private static final String[] WARDROBE_TABS={"Online","Local","Display"};
+    private static final String[] DISPLAY_KEYS={"show","capes","badges","animate","onlySelf","elytra","local","motion"};
+    private static final String[] DISPLAY_NAMES={"Show cosmetics","Capes","Name badges","Animated textures","Only my cosmetics","Cape on elytra","Local models","Pet and aura motion"};
+    private void wardrobePage(Canvas canvas,int x,int y,int w,int h) {
+        Cosmetics cosmetics=client.cosmetics;
+        Wardrobe wardrobe=cosmetics.wardrobe;
+        int top=y+30;
+        if (wardrobePage==2) {
+            int columns=w>=380?2:1, cell=w/columns, rows=Math.max(1,(h-30)/26);
+            cosmeticsScroll=clamp(cosmeticsScroll,0,Math.max(0,(DISPLAY_KEYS.length+columns-1)/columns-rows));
+            for(int i=cosmeticsScroll*columns;i<Math.min(DISPLAY_KEYS.length,(cosmeticsScroll+rows)*columns);i++) {
+                String key=DISPLAY_KEYS[i];
+                boolean initial=!key.equals("onlySelf") && !key.equals("elytra");
+                int left=x+i%columns*cell, cy=top+(i/columns-cosmeticsScroll)*26;
+                boolean on=cosmetics.setting(key,initial);
+                canvas.text(fit(canvas,DISPLAY_NAMES[i],cell-58),left,cy+6,TEXT);
+                button(canvas,on?"On":"Off",left+cell-49,cy,44,21,on?SOFT:QUIET,on?ACCENT:MUTED,()->cosmetics.toggle(key,initial));
+            }
+            return;
+        }
+        String slot=wardrobeCategory==0?"All":Wardrobe.SLOTS[wardrobeCategory-1];
+        List<Wardrobe.Piece> items=new ArrayList<>();
+        for(Wardrobe.Piece item:wardrobe.catalog) if(wardrobeCategory==0 || slot.equals(item.slot)) items.add(item);
+        button(canvas,"<",x,top,24,20,QUIET,TEXT,()->{wardrobeCategory=(wardrobeCategory+Wardrobe.SLOTS.length)%(Wardrobe.SLOTS.length+1);cosmeticsScroll=0;});
+        button(canvas,">",x+105,top,24,20,QUIET,TEXT,()->{wardrobeCategory=(wardrobeCategory+1)%(Wardrobe.SLOTS.length+1);cosmeticsScroll=0;});
+        canvas.text(fit(canvas,slot+" ("+items.size()+")",72),x+29,top+6,TEXT);
+        if(w>245) canvas.text(fit(canvas,"Visible only to you",w-140),x+138,top+6,MUTED);
+        top+=26;
+        if(items.isEmpty()) {
+            canvas.text(fit(canvas,wardrobe.catalog.isEmpty()?"No local pack installed":"No items in this category",w),x,top+5,TEXT);
+            if(wardrobe.catalog.isEmpty()) canvas.text(fit(canvas,"Folder  ~/.cairn/cosmetics",w),x,top+20,MUTED);
+            return;
+        }
+        int cols=Math.max(1,w/92), cell=w/cols, rows=Math.max(1,(h-56)/54);
+        cosmeticsScroll=clamp(cosmeticsScroll,0,Math.max(0,(items.size()+cols-1)/cols-rows));
+        for(int i=cosmeticsScroll*cols;i<Math.min(items.size(),(cosmeticsScroll+rows)*cols);i++) {
+            Wardrobe.Piece item=items.get(i);
+            int left=x+i%cols*cell, cy=top+(i/cols-cosmeticsScroll)*54;
+            boolean selected=wardrobe.selected(item.slot)==item;
+            rounded(canvas,left,cy,cell-4,49,3,selected?SOFT:SURFACE);
+            String key=wardrobe.texture(item);
+            if(key!=null) {
+                if(item.slot.equals("capes")) canvas.image(key,left+5,cy+5,15,24,1/64f,1/32f,11/64f,17/32f);
+                else canvas.image(key,left+4,cy+4,24,24,0,0,1,1);
+            }
+            canvas.text(fit(canvas,item.failed()?"Error":selected?"Worn":item.slot,cell-40),left+32,cy+12,selected?ACCENT:MUTED);
+            canvas.text(fit(canvas,item.name,cell-14),left+5,cy+34,TEXT);
+            controls.add(new Control(left,cy,cell-4,49,()->wardrobe.toggle(item)));
+        }
+    }
     private void cosmeticsPage(Canvas canvas, int x, int y, int w, int h) {
         final Cosmetics cosmetics = client.cosmetics;
+        int tabW=Math.min(64,w/3);
+        for(int i=0;i<WARDROBE_TABS.length;i++) {
+            final int tab=i;
+            button(canvas,WARDROBE_TABS[i],x+tabW*i,y,tabW-3,22,wardrobePage==i?SOFT:QUIET,wardrobePage==i?ACCENT:TEXT,
+                ()->{wardrobePage=tab;cosmeticsScroll=0;});
+        }
+        if(wardrobePage!=0) {wardrobePage(canvas,x,y,w,h);return;}
         cosmetics.wantStats();
         boolean wide = w >= 380;
         if (wide) {
             button(canvas, "Refresh", x + w - 58, y, 58, 22, QUIET, MUTED, () -> cosmetics.refresh());
             button(canvas, cosmetics.visible() ? "Shown" : "Hidden", x + w - 122, y, 60, 22, QUIET, cosmetics.visible() ? ACCENT : MUTED, () -> cosmetics.visible(!cosmetics.visible()));
             String stats = cosmetics.online() >= 0 ? cosmetics.online() + " online / " + cosmetics.peak() + " peak / " + cosmetics.total() + " players" : cosmetics.enabled() ? "Counting players..." : "";
-            canvas.text(fit(canvas, stats, w - 136), x, y + 7, MUTED);
+            if(w>445) canvas.text(fit(canvas,stats,w-330),x+196,y+7,MUTED);
         }
         canvas.text(fit(canvas, cosmetics.status(), w), x, y + 30, cosmetics.signedIn() ? TEXT : MUTED);
         List<String> capes = new ArrayList<String>();
@@ -936,6 +994,13 @@ final class CairnMenu {
     private void cloudPage(Canvas canvas, int x, int y, int w, int h) {
         final CloudSync cloud = client.cloud;
         final Cosmetics cosmetics = client.cosmetics;
+        int tabW=Math.min(64,w/3);
+        for(int i=0;i<WARDROBE_TABS.length;i++) {
+            final int tab=i;
+            button(canvas,WARDROBE_TABS[i],x+tabW*i,y,tabW-3,22,wardrobePage==i?SOFT:QUIET,wardrobePage==i?ACCENT:TEXT,
+                ()->{wardrobePage=tab;cosmeticsScroll=0;});
+        }
+        if(wardrobePage!=0) {wardrobePage(canvas,x,y,w,h);return;}
         cosmetics.wantStats();
         int cardW = (w - 16) / 3;
         String[][] stats = {
