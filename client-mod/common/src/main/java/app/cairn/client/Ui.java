@@ -6,14 +6,14 @@ import app.cairn.client.CairnClient.Canvas;
 final class Ui {
     private Ui() { }
     static final String[] THEMES = { "Ember", "Ocean", "Moss", "Violet", "Gold", "Rose", "Frost", "Mono" };
-    private static final int[] ACCENTS = { 0xffff6b4a, 0xff3fa7ff, 0xff4fd18b, 0xffa47bff, 0xffffbf47, 0xffff6fa8, 0xff7fe3e8, 0xffe8eaed };
+    private static final int[] ACCENTS = { 0xffff805f, 0xff3fa7ff, 0xff4fd18b, 0xffa47bff, 0xffffbf47, 0xffff6fa8, 0xff7fe3e8, 0xffe8eaed };
 
     static int accent = ACCENTS[0], accentSoft, accentText, accentDim;
     static final String[] MODES = { "Dark", "Light" }, STYLES = { "Solid", "Glass" };
     /** Surface tokens follow the chosen mode (dark or light) and style (solid, or glass that lets the game show through). */
-    static int TEXT = 0xfff3f5f8, MUTED = 0xff9aa3b2, FAINT = 0xff6b7484;
-    static int BG = 0xf00d1016, SIDEBAR = 0xff0a0d12, CARD = 0xff151a22, CARD_HOVER = 0xff1b212b, RAISED = 0xff202734, EDGE = 0xff262d39, EDGE_HOVER = 0xff353e4d;
-    static int INPUT = 0xff0f131a, BACKDROP_TOP = 0xd0070a0f, BACKDROP_BOTTOM = 0xb0050608;
+    static int TEXT = 0xfff3f5f8, MUTED = 0xffb6bbcb, FAINT = 0xff989eb2;
+    static int BG = 0xff11131c, SIDEBAR = 0xff0c0e16, CARD = 0xff1b1e2a, CARD_HOVER = 0xff252938, RAISED = 0xff292d3d, EDGE = 0xff303443, EDGE_HOVER = 0xff52596d;
+    static int INPUT = 0xff10121b, BACKDROP_TOP = 0xd0070a0f, BACKDROP_BOTTOM = 0xb0050608;
     static final int GOOD = 0xff4fd18b, WARN = 0xfff2bc71, BAD = 0xffff7a7a;
     static boolean light, glass;
     private static String lookKey = "";
@@ -25,12 +25,12 @@ final class Ui {
         light = "Light".equalsIgnoreCase(mode);
         glass = "Glass".equalsIgnoreCase(style);
         if (light) {
-            TEXT = 0xff171b22; MUTED = 0xff545d6b; FAINT = 0xff7f8897;
+            TEXT = 0xff171b22; MUTED = 0xff545d6b; FAINT = 0xff5d6474;
             BG = 0xfff3f5f8; SIDEBAR = 0xffe7ebf0; CARD = 0xffffffff; CARD_HOVER = 0xffeef1f5; RAISED = 0xffe3e8ee; EDGE = 0xffd3d9e1; EDGE_HOVER = 0xffbac3cf; INPUT = 0xffffffff;
             BACKDROP_TOP = 0x90202630; BACKDROP_BOTTOM = 0x70101418;
         } else {
-            TEXT = 0xfff3f5f8; MUTED = 0xff9aa3b2; FAINT = 0xff6b7484;
-            BG = 0xf00d1016; SIDEBAR = 0xff0a0d12; CARD = 0xff151a22; CARD_HOVER = 0xff1b212b; RAISED = 0xff202734; EDGE = 0xff262d39; EDGE_HOVER = 0xff353e4d; INPUT = 0xff0f131a;
+            TEXT = 0xfff3f5f8; MUTED = 0xffb6bbcb; FAINT = 0xff989eb2;
+            BG = 0xff11131c; SIDEBAR = 0xff0c0e16; CARD = 0xff1b1e2a; CARD_HOVER = 0xff252938; RAISED = 0xff292d3d; EDGE = 0xff303443; EDGE_HOVER = 0xff52596d; INPUT = 0xff10121b;
             BACKDROP_TOP = 0xd0070a0f; BACKDROP_BOTTOM = 0xb0050608;
         }
         if (glass) {
@@ -116,6 +116,23 @@ final class Ui {
         rounded(canvas, x + unit, y + unit * 5, unit * 6, unit * 3, unit, accent);
         rounded(canvas, x + unit * 2, y + unit * 2 + unit / 2, unit * 4, unit * 3 - unit / 2, unit, accentText);
         rounded(canvas, x + unit * 3, y, unit * 2, unit * 2 + unit / 2, unit, light ? TEXT : 0xffffffff);
+    }
+    private static final int[][] SYMBOLS = new int[32][6];
+    static {
+        for (int i=0;i<SYMBOLS.length;i++) SYMBOLS[i]=new int[]{0,0,(i%8)*64,(i/8)*64,64,64};
+    }
+    static void symbol(Canvas canvas,int index,int x,int y,int size,int tint) {
+        canvas.glyphs("font/controls",512,256,x,y,size/64f,SYMBOLS[index],1,tint);
+    }
+    static void landscape(Canvas canvas,int w,int h) {
+        float aspect=w/(float)h;
+        float u=Math.min(1,aspect*9/16),v=Math.min(1,16/(9*aspect));
+        float left=(1-u)*.74f, top=(1-v)*.48f;
+        canvas.image("font/summit",0,0,w,h,left,top,left+u,top+v);
+    }
+    static int onAccent() { return lightText(accent) ? 0xffffffff : 0xff10111a; }
+    private static boolean lightText(int color) {
+        return ((color>>16&255)*299+(color>>8&255)*587+(color&255)*114)<125000;
     }
     static String fit(Canvas canvas, String text, int width) {
         if (text == null) return "";

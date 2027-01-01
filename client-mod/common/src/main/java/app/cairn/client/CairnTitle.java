@@ -5,11 +5,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Cairn's main menu over the game's own panorama; vanilla supplies the world, multiplayer, settings and quit actions.
- * Items slide in one after another, hover states ease in and out, and a switch at the bottom left hands the
- * screen back to Minecraft's own main menu (saved, so it stays that way until turned back on in Settings).
- */
 public final class CairnTitle {
     private static final class Action {
         final String label; final Runnable run; final boolean enabled;
@@ -37,11 +32,6 @@ public final class CairnTitle {
         return next;
     }
 
-    /** Text with a faded colour that never drops below a faint alpha, since old versions show alpha 0 as opaque. */
-    private static void text(CairnClient.Canvas canvas, String text, int x, int y, int color, float alpha) {
-        canvas.text(text, x, y, Ui.alpha(color, Math.max(.1f, alpha)));
-    }
-
     public void render(CairnClient.Canvas canvas, int width, int height, int mx, int my) {
         if (client != null) canvas = client.menuCanvas(canvas);
         long now = System.nanoTime();
@@ -52,61 +42,75 @@ public final class CairnTitle {
         float age = animate ? (now - openedAt) / 1e9f : 10;
         if (client != null) { Ui.look(client.option("ui.mode", "Dark"), client.option("ui.style", "Solid")); Ui.theme(client.option("ui.theme", "Ember")); }
 
-        boolean column = width >= 420;
-        int w = column ? Math.min(240, width / 3 + 40) : Math.min(230, width - 32);
-        int x = column ? Math.max(24, width / 14) : (width - w) / 2;
-        // Darken where the menu sits and let the panorama show on the other side.
-        if (column) Ui.horizontal(canvas, 0, 0, width, height, 0xe8080a0e, 0x30080a0e);
-        else canvas.rect(0, 0, width, height, 0xc0080a0e);
-        Ui.gradient(canvas, 0, height - 60, width, 60, 0x00000000, 0x90000000);
-
-        int rows = actions.size();
-        int h = Math.max(18, Math.min(26, (height - 150) / Math.max(1, rows) - 4));
-        int listH = rows * (h + 4);
-        int titleY = column ? Math.max(14, (height - listH) / 2 - 58) : Math.max(10, (height - listH) / 2 - 52);
-        int y = titleY + (column ? 58 : 50);
-
-        float intro = Ui.ease(age / .45f);
-        int slide = Math.round((1 - intro) * 18);
-        Ui.logo(canvas, x - slide, titleY, 24);
-        {
-            intro = Math.max(.1f, intro);
-            canvas.textScaled("Cairn", x + 32 - slide, titleY + 1, Ui.alpha(0xffffffff, intro), 2f, false);
-            canvas.text("CLIENT", x + 33 - slide, titleY + 19, Ui.alpha(Ui.accentText | 0xff000000, intro));
+        Ui.landscape(canvas,width,height);
+        boolean compact=height<300 || width<420;
+        int w=Math.min(246,Math.min(width-36,Math.max(212,width*37/100)));
+        int x=compact ? (width-w)/2 : Math.max(26,width/12);
+        if(compact) canvas.rect(0,0,width,height,0x74090913);
+        int h=Math.max(21,Math.min(36,(height-102)/6));
+        int gap=compact?4:7;
+        int brand=compact?38:64;
+        int first=Math.max(brand+6,(height-(4*h+3*gap)+brand-16)/2);
+        int logoY=first-brand;
+        float intro=Ui.ease(age/.32f);
+        int mark=x+Math.round(10*(1-intro));
+        Ui.symbol(canvas,25,mark,logoY,compact?24:36,Ui.accent);
+        canvas.textScaled("Cairn",mark+(compact?30:44),logoY+1,0xffffffff,compact?2.3f:3.4f,false);
+        if(!compact) canvas.text("CLIENT",mark+46,logoY+34,0xffe6bca9);
+        int utility=0, play=0;
+        for(int i=0;i<actions.size();i++) {
+            Action action=actions.get(i);
+            String label=action.label;
+            boolean primary=label.equals("Singleplayer") || label.equals("Multiplayer");
+            boolean exit=label.equals("Quit game");
+            boolean settings=label.equals("Minecraft settings");
+            int ax=x, ay, aw=w, ah=h;
+            if(primary) ay=first+play++*(h+gap);
+            else if(settings || exit) {
+                ay=first+3*(h+gap);
+                aw=exit ? w/3 : w-w/3-gap;
+                if(exit) ax=x+w-aw;
+            } else {
+                aw=(w-2*gap)/3;
+                ax=x+utility++*(aw+gap);
+                ay=first+2*(h+gap);
+            }
+            float t=Ui.ease((age-i*.032f)/.28f);
+            ax-=Math.round((1-t)*10);
+            action.x=ax; action.y=ay; action.w=aw; action.h=ah;
+            boolean hover=action.enabled && mx>=ax && mx<ax+aw && my>=ay && my<ay+ah;
+            float lit=anim("h"+i,hover || focus==i?1:0,18);
+            boolean highlight=label.equals("Singleplayer");
+            int bg=highlight?Ui.mix(Ui.accent,0xffffffff,.16f*lit):Ui.mix(0xe41b1d2b,exit?0xff542938:0xff36394a,lit);
+            int fg=!action.enabled?0xffa4a8ba:highlight?Ui.onAccent():0xfff8f6fa;
+            int edge=highlight?bg:Ui.mix(0xff393949,Ui.accent,lit);
+            Ui.outlined(canvas,ax,ay,aw,ah,Math.min(8,h/3),bg,edge);
+            int icon=highlight?9:primary?10:settings?5:exit?11:label.equals("Friends")?2:label.equals("Cosmetics")?1:0;
+            if(primary) {
+                Ui.symbol(canvas,icon,ax+12,ay+(ah-16)/2,16,fg);
+                canvas.textScaled(label,ax+36,ay+(ah-11)/2,fg,1.22f,false);
+                Ui.symbol(canvas,8,ax+aw-27+Math.round(lit*3),ay+(ah-14)/2,14,fg);
+            } else {
+                String caption=label.equals("Cairn Settings")?"Modules":settings?"Game settings":exit?"Quit":label;
+                int tw=canvas.textWidth(caption);
+                boolean stacked=ah>=30 && !settings && !exit;
+                boolean inline=!stacked && aw>=tw+28;
+                int tx=ax+(aw-tw+(inline?16:0))/2;
+                if(stacked) Ui.symbol(canvas,icon,ax+(aw-13)/2,ay+4,13,0xfff6b49c);
+                if(inline) Ui.symbol(canvas,icon,tx-17,ay+(ah-12)/2,12,exit?0xffffa492:0xffcbcdd9);
+                canvas.text(caption,tx,ay+(stacked?ah-13:(ah-8)/2),fg);
+            }
         }
-        Ui.rounded(canvas, x, titleY + 34, Math.round(36 * intro), 2, 1, Ui.accent);
-
-        for (int i = 0; i < rows; i++) {
-            Action action = actions.get(i);
-            float t = Ui.ease((age - .08f - i * .05f) / .35f);
-            int ax = x - Math.round((1 - t) * 26);
-            action.x = ax; action.y = y; action.w = w; action.h = h;
-            boolean hover = action.enabled && mx >= ax && mx < ax + w && my >= y && my < y + h;
-            float lit = anim("h" + i, hover || focus == i ? 1 : 0, 16);
-            boolean quit = action.label.equals("Quit game");
-            int base = Ui.alpha(0xff10141b, .55f * t);
-            int fill = Ui.mix(base, quit ? 0xd03a1f26 : Ui.alpha(Ui.accentSoft | 0xff000000, .92f), lit);
-            CairnMenu.rounded(canvas, ax, y, w, h, 6, fill);
-            int bar = Math.round(lit * (h - 10));
-            if (bar > 0) Ui.rounded(canvas, ax + 4, y + (h - bar) / 2, 2, bar, 1, quit ? 0xffff7a7a : Ui.accent);
-            int tx = ax + 14 + Math.round(lit * 4);
-            text(canvas, action.label, tx, y + (h - 8) / 2, !action.enabled ? 0xff7b8494 : lit > .5f ? 0xffffffff : 0xffd7dce4, t);
-            if (lit > .1f) text(canvas, ">", ax + w - 16 + Math.round((1 - lit) * -6), y + (h - 8) / 2, Ui.accentText | 0xff000000, lit * t);
-            y += h + 4;
+        int sy=height-22;
+        switchX=x;switchY=sy-4;switchW=125;switchH=20;
+        if(classic!=null) {
+            Ui.toggle(canvas,x,sy,0,mx>=x && mx<x+switchW && my>=switchY && my<switchY+switchH);
+            canvas.text("Minecraft menu",x+30,sy+2,0xffe1e2ec);
         }
-
-        // Switch back to Minecraft's own main menu.
-        float foot = Ui.ease((age - .3f) / .4f);
-        int sy = height - 24;
-        switchX = x; switchY = sy - 4; switchW = 150; switchH = 20;
-        boolean overSwitch = classic != null && mx >= switchX && mx < switchX + switchW && my >= switchY && my < switchY + switchH;
-        if (classic != null) {
-            float knob = anim("classic", 0, 14);
-            Ui.toggle(canvas, x, sy, knob, overSwitch);
-            text(canvas, "Minecraft menu", x + 30, sy + 2, overSwitch ? 0xffffffff : 0xffaeb5bf, foot);
+        if(!compact && client!=null && client.keysManaged()) {
+            String hint=client.keyName(CairnClient.Bind.MENU)+"   /   Modules";
+            canvas.text(hint,width-canvas.textWidth(hint)-18,sy+2,0xffe1e2ec);
         }
-        String footer = "Right Shift: modules and HUD";
-        if (width >= 360) text(canvas, footer, width - canvas.textWidth(footer) - 12, height - 20, 0xff8a93a2, foot);
     }
     public void click(int x, int y) {
         if (classic != null && x >= switchX && x < switchX + switchW && y >= switchY && y < switchY + switchH) { classic.run(); return; }

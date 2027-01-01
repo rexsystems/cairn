@@ -577,6 +577,32 @@ public final class CairnClient {
     public boolean keysManaged() { return keysManaged; }
     public int keyCode(Bind bind) { return keyCodes[bind.ordinal()]; }
     public String keyName(Bind bind) { return keyNames[bind.ordinal()]; }
+    // SDL and GLFW disagree on both the first button and the order of right and middle.
+    private static final int MOUSE_BASE = 0x61000000;
+    private int heldMouse;
+    public static int mouseCode(int raw, int left, int right, int middle) {
+        int button = raw == left ? 1 : raw == right ? 2 : raw == middle ? 3 : raw - left + 1;
+        return button >= 1 && button <= 8 ? MOUSE_BASE + button : -1;
+    }
+    public static boolean mouseCode(int code) { return code > MOUSE_BASE && code <= MOUSE_BASE + 8; }
+    public boolean mouseHeld(int code) { return mouseCode(code) && (heldMouse & (1 << (code - MOUSE_BASE))) != 0; }
+    public void releaseButtons() { heldMouse = 0; }
+    public boolean mouseInput(int code, boolean pressed, boolean menuOpen) {
+        if (!mouseCode(code)) return false;
+        int button = code - MOUSE_BASE;
+        heldMouse &= ~(1 << button);
+        if (!pressed) return false;
+        if (menuOpen && binding()) {
+            bind(code, "Mouse " + button);
+            return true;
+        }
+        if (menuOpen && button != 1 && menuKey(code)) {
+            requestMenuClose();
+            return true;
+        }
+        if (!menuOpen) heldMouse |= 1 << button;
+        return false;
+    }
     public boolean binding() { return listening != null; }
     Bind listening() { return listening; }
     void listen(Bind bind) { listening = bind; menu.blur(); }

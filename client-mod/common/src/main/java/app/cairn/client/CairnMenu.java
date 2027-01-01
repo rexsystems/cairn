@@ -21,6 +21,10 @@ final class CairnMenu {
     private static final class Fade implements Canvas {
         private final Canvas to; private final float alpha; private final int dx;
         Fade(Canvas to, float alpha, int dx) { this.to = to; this.alpha = alpha; this.dx = dx; }
+        public int guiScale() { return to.guiScale(); }
+        public void glyphs(String key,int w,int h,float x,float y,float scale,int[] cells,int count,int color) {
+            to.glyphs(key,w,h,x+dx,y,scale,cells,count,fade(color));
+        }
         private int fade(int color) { return Ui.alpha(color, alpha); }
         public void rect(int x, int y, int w, int h, int color) { to.rect(x + dx, y, w, h, fade(color)); }
         // Text never goes below a faint alpha: old versions draw alpha 0 as fully opaque.
@@ -232,8 +236,8 @@ final class CairnMenu {
         else if (bg == SOFT) { fill = Ui.mix(Ui.accentSoft, Ui.accentDim, glow * .5f); border = Ui.accentDim; }
         else if (bg == Ui.INPUT) { fill = Ui.INPUT; border = Ui.mix(Ui.EDGE, Ui.EDGE_HOVER, glow); }
         else { fill = Ui.mix(Ui.CARD, Ui.CARD_HOVER, glow); border = Ui.mix(Ui.EDGE, Ui.EDGE_HOVER, glow); }
-        Ui.outlined(canvas, x, y, w, h, 4, fill, border);
-        int color = fg == ACCENT ? Ui.accentText : fg == MUTED && hover ? TEXT : bg == PRIMARY ? 0xffffffff : fg;
+        Ui.outlined(canvas, x, y, w, h, 6, fill, border);
+        int color = fg == ACCENT ? Ui.accentText : fg == MUTED && hover ? TEXT : bg == PRIMARY ? Ui.onAccent() : fg;
         String text = fit(canvas, label, w - 12);
         boolean centered = h <= 26 && canvas.textWidth(text) < w - 24 && !label.startsWith("Search") && !label.startsWith(">") && !label.startsWith("#");
         canvas.text(text, centered ? x + (w - canvas.textWidth(text)) / 2 : x + 6, y + Math.max(0, (h - 8) / 2), color);
@@ -262,7 +266,8 @@ final class CairnMenu {
         int index = controls.size();
         boolean hover = over(x, y, w, 24);
         if (!selected && hover) Ui.rounded(canvas, x, y, w, 24, 5, Ui.mix(Ui.SIDEBAR, Ui.CARD_HOVER, .8f));
-        NavIcons.draw(canvas, label, x + 9, y + 6, selected ? Ui.accentText : hover ? TEXT : Ui.MUTED);
+        int symbol=label.startsWith("Friends")?2:Arrays.asList(PAGE_LABELS).indexOf(label);
+        Ui.symbol(canvas,Math.max(0,symbol),x+8,y+5,14,selected?Ui.accentText:hover?TEXT:Ui.MUTED);
         canvas.text(fit(canvas, label, w - 32), x + 28, y + 8, selected ? TEXT : hover ? TEXT : Ui.MUTED);
         controls.add(new Control(x, y, w, 24, action));
         if (focus == index) canvas.rect(x + 3, y + 22, w - 6, 1, Ui.accent);
@@ -271,7 +276,9 @@ final class CairnMenu {
     void editorControls(Canvas canvas, int width, int height, int mx, int my) {
         controls.clear(); colorControls.clear(); mouseX = mx; lastMouseY = my;
         int w = Math.min(190, width - 24), x = (width - w) / 2, y = Math.max(42, height / 2 - 30);
-        canvas.text("CAIRN", (width - canvas.textWidth("CAIRN")) / 2, y - 20, TEXT);
+        Ui.rounded(canvas,x-10,y-37,w+20,104,11,0xf510121d);
+        Ui.symbol(canvas,25,x+8,y-28,18,Ui.accent);
+        canvas.textScaled("HUD editor",x+32,y-25,Ui.TEXT,1.28f,false);
         button(canvas, "Cairn Settings", x, y, w, 26, PRIMARY, TEXT, () -> client.openModules());
         int half = (w - 6) / 2;
         button(canvas, "Cosmetics", x, y + 32, half, 24, SURFACE, TEXT, () -> client.openCosmetics());
@@ -303,7 +310,7 @@ final class CairnMenu {
         lastFrame = now;
         boolean animate = !"false".equals(client.option("ui.animations", "true"));
         openProgress = animate ? Ui.ease((now - openedAt) / 220e6f) : 1;
-        int w = Math.min(760, width - 16), h = Math.min(470, height - 16);
+        int w = Math.min(774, width - (width>=600?44:16)), h = Math.min(458, height - (height>=340?32:16));
         int margin = (height - h) / 2;
         int x = (width - w) / 2, top = margin + Math.min(margin, Math.round((1 - openProgress) * 14)), bottom = top + h;
         panelX = x; panelWidth = w;
@@ -311,8 +318,8 @@ final class CairnMenu {
         int depth = Math.min(8, Math.min(x, Math.min(top, height - bottom)) * 2 / 3);
         if (depth > 1) Ui.shadow(canvas, x, top, w, h, 10, depth);
         Ui.outlined(canvas, x, top, w, h, 10, Ui.BG, Ui.glass ? Ui.alpha(Ui.EDGE_HOVER, .8f) : Ui.EDGE);
-        boolean rail = w >= 460;
-        int side = rail ? 132 : 0;
+        boolean rail = w >= 460 && h >= 254;
+        int side = rail ? (w<600?112:134) : 0;
         if (rail) sidebar(canvas, x, top, side, h);
         int cx = x + side + 14, cw = w - side - 28;
         int headerY = top + 12;
@@ -323,7 +330,7 @@ final class CairnMenu {
         // New pages fade in, so moving around the menu never snaps.
         if (shown < 1) canvas = new Fade(canvas, shown, 0);
         String title = details && pageName.equals("modules") ? client.selected().title : PAGE_LABELS[Arrays.asList(PAGES).indexOf(pageName)];
-        canvas.textScaled(title, cx, headerY + 1, TEXT, 1.5f, false);
+        canvas.textScaled(title, cx, headerY, TEXT, 1.65f, false);
         canvas.text(fit(canvas, subtitle(), cw - 150), cx, headerY + 17, Ui.FAINT);
         button(canvas, "X", x + w - 34, headerY, 22, 20, SURFACE, ACCENT, () -> client.requestMenuClose());
         int navRows = 0;
@@ -351,18 +358,25 @@ final class CairnMenu {
             settings(canvas, cx, pageTop + 26, cw, pageH - 26);
             return;
         }
-        boolean wide = cw >= 470;
-        int searchW = wide ? 168 : cw - 50;
-        int searchX = wide ? cx + cw - searchW - 46 : cx;
-        button(canvas, (searchFocus ? "> " : "Search: ") + (query.isEmpty() ? "Find a module..." : query) + (searchFocus ? "_" : ""), searchX, pageTop, searchW, 20, Ui.INPUT, query.isEmpty() && !searchFocus ? Ui.FAINT : TEXT, () -> focusSearch());
-        if (query.isEmpty() && !searchFocus && searchW >= 150) shortcut(canvas, "Ctrl K", searchX + searchW - 6, pageTop + 4);
-        button(canvas, "Clear", cx + cw - 42, pageTop, 42, 20, SURFACE, MUTED, () -> { query = ""; listScroll = 0; });
-        int tabsY = wide ? pageTop : pageTop + 26, tx = cx;
+        boolean wide = cw >= 414;
+        int searchW=wide?Math.min(210,cw-174):cw;
+        int searchX=wide?cx+cw-searchW-32:cx;
+        int sy=wide?headerY+1:pageTop;
+        int fieldW=searchW-(query.isEmpty()?0:46);
+        Ui.outlined(canvas,searchX,sy,fieldW,22,7,Ui.INPUT,searchFocus?Ui.accent:Ui.EDGE);
+        Ui.symbol(canvas,6,searchX+7,sy+5,12,searchFocus?ACCENT:Ui.MUTED);
+        boolean hint=query.isEmpty()&&!searchFocus;
+        String value=hint?"Find a module":query+(searchFocus?"|":"");
+        canvas.text(fit(canvas,value,fieldW-(hint?66:30)),searchX+24,sy+7,hint?MUTED:TEXT);
+        controls.add(new Control(searchX,sy,fieldW,22,()->focusSearch()));
+        if(hint) shortcut(canvas,"Ctrl K",searchX+fieldW-6,sy+5);
+        if(!query.isEmpty()) button(canvas,"Clear",searchX+fieldW+4,sy,42,22,SURFACE,TEXT,()->{query="";listScroll=0;});
+        int tabsY=wide?pageTop:pageTop+25, tx=cx;
         for (final String name : CATEGORIES) {
             int tw = canvas.textWidth(name) + 16;
             boolean on = name.equals(category);
             boolean hover = over(tx, tabsY, tw, 20);
-            if (on) Ui.rounded(canvas, tx, tabsY, tw, 20, 10, Ui.accentSoft); else if (hover) Ui.rounded(canvas, tx, tabsY, tw, 20, 10, Ui.CARD_HOVER);
+            if (on) Ui.rounded(canvas,tx+5,tabsY+19,tw-10,2,1,Ui.accent); else if (hover) Ui.rounded(canvas, tx, tabsY, tw, 20, 10, Ui.CARD_HOVER);
             canvas.text(name, tx + 8, tabsY + 6, on ? Ui.accentText : hover ? TEXT : MUTED);
             controls.add(new Control(tx, tabsY, tw, 20, () -> { category = name; listScroll = settingsScroll = 0; details = false; }));
             tx += tw + 2;
@@ -390,7 +404,7 @@ final class CairnMenu {
             int enabled = 0; for (Module module : MODULES) if (client.enabled(module)) enabled++;
             return enabled + " of " + MODULES.length + " modules on";
         }
-        if (pageName.equals("cosmetics")) return "Capes and badges other Cairn players see";
+        if (pageName.equals("cosmetics")) return "Wardrobe and visibility";
         if (pageName.equals("friends")) return client.friends.incoming().isEmpty() ? "Play together and see who is online" : client.friends.incoming().size() + " friend requests waiting";
         if (pageName.equals("waypoints")) return client.waypoints.worldLabel();
         if (pageName.equals("cloud")) return client.cloud.summary();
@@ -407,10 +421,9 @@ final class CairnMenu {
     private void sidebar(Canvas canvas, int x, int y, int w, int h) {
         Ui.rounded(canvas, x + 1, y + 1, w, h - 2, 9, Ui.SIDEBAR);
         canvas.rect(x + w, y + 8, 1, h - 16, Ui.EDGE);
-        Ui.logo(canvas, x + 14, y + 13, 18);
-        canvas.text("Cairn", x + 38, y + 14, TEXT);
-        canvas.text("CLIENT", x + 38, y + 24, Ui.FAINT);
-        boolean headings = h >= 330, profile = h >= 380;
+        Ui.symbol(canvas,25,x+13,y+12,22,Ui.accent);
+        canvas.textScaled("Cairn",x+41,y+16,TEXT,1.65f,false);
+        boolean headings = h >= 302, profile = h >= 352;
         int[] rowY = new int[PAGES.length];
         int cursor = y + 48;
         for (String[] group : GROUPS) {
@@ -422,7 +435,7 @@ final class CairnMenu {
         navY = navY < 0 ? target : Ui.approach(navY, target, 22, frameSeconds);
         int pill = Math.round(navY);
         Ui.rounded(canvas, x + 8, pill, w - 16, 24, 6, Ui.accentSoft);
-        canvas.rect(x + 8, pill + 6, 2, 12, Ui.accent);
+
         for (String[] group : GROUPS) for (int i = 1; i < group.length; i++) {
             final String page = group[i];
             int index = Arrays.asList(PAGES).indexOf(page);
@@ -669,9 +682,10 @@ final class CairnMenu {
     private void moduleList(Canvas canvas, int x, int y, int w, int height) {
         List<Module> list = filtered();
         if (list.isEmpty()) { canvas.text(fit(canvas, "No modules match. Try another search.", w - 12), x + 6, y + 10, MUTED); return; }
-        int columns = w >= 560 ? 4 : w >= 410 ? 3 : 2, gap = 8;
+        int columns = w >= 592 ? 4 : w >= 390 ? 3 : 2, gap = 8;
         int cellWidth = (w - (columns - 1) * gap) / columns;
-        int cardHeight = height >= 300 ? 92 : height >= 200 ? 74 : 56;
+        int visibleRows = Math.max(1, (height + gap) / (65 + gap));
+        int cardHeight = height < 65 ? 54 : Math.min(84, (height + gap) / visibleRows - gap);
         int rowHeight = cardHeight + gap;
         int rows = (list.size() + columns - 1) / columns, capacity = Math.max(1, (height + gap) / rowHeight);
         listCapacity = capacity; listColumns = columns;
@@ -685,33 +699,29 @@ final class CairnMenu {
             boolean on = client.enabled(module), hover = over(cx, cy, cellWidth, cardHeight);
             float lift = anim("card" + module.name(), hover ? 1 : 0, 16);
             float state = anim("on" + module.name(), on ? 1 : 0, 14);
-            int border = Ui.mix(Ui.mix(Ui.EDGE, Ui.accentDim, state * .6f), Ui.EDGE_HOVER, lift * .7f);
-            Ui.outlined(canvas, cx, cy, cellWidth, cardHeight, 7, Ui.mix(Ui.CARD, Ui.CARD_HOVER, lift), border);
-            int iconBox = cardHeight >= 74 ? 26 : 20;
-            Ui.rounded(canvas, cx + 8, cy + 8, iconBox, iconBox, 6, Ui.mix(Ui.RAISED, Ui.accentSoft, state));
-            ModuleIcons.draw(canvas, module, cx + 8 + (iconBox - 14) / 2, cy + 8 + (iconBox - 14) / 2, 14, on ? Ui.accentText : Ui.MUTED);
-            int textX = cx + 14 + iconBox;
-            canvas.text(fit(canvas, module.title, cellWidth - iconBox - 22), textX, cy + 10, on ? TEXT : Ui.mix(TEXT, MUTED, .4f));
-            canvas.text(fit(canvas, module.category, cellWidth - iconBox - 22), textX, cy + 21, Ui.FAINT);
-            int index = controls.size();
-            controls.add(new Control(cx, cy, cellWidth, cardHeight - 24, () -> openSettings(module)));
-            if (focus == index) canvas.rect(cx + 6, cy + 1, cellWidth - 12, 1, Ui.accent);
-            if (cardHeight >= 74) canvas.text(fit(canvas, module.description, cellWidth - 16), cx + 8, cy + iconBox + 16, Ui.MUTED);
-            int buttonY = cy + cardHeight - 21;
-            int gearIndex = controls.size();
-            boolean gearHover = over(cx + 6, buttonY - 2, 18, 18);
-            if (gearHover) Ui.rounded(canvas, cx + 5, buttonY - 3, 20, 18, 5, Ui.RAISED);
-            gear(canvas, cx + 10, buttonY + 1, gearHover ? TEXT : Ui.FAINT);
-            controls.add(new Control(cx + 5, buttonY - 3, 20, 18, () -> openSettings(module)));
-            if (focus == gearIndex || gearHover) canvas.text("Settings", cx + 28, buttonY + 2, TEXT);
-            int toggleIndex = controls.size();
-            int tw = Math.min(84, cellWidth - 34), tx = cx + cellWidth - tw - 6;
-            boolean toggleHover = over(tx, buttonY - 3, tw, 18);
-            String label = on ? "Enabled" : "Disabled";
-            canvas.text(label, tx + tw - 30 - canvas.textWidth(label), buttonY + 2, on ? Ui.accentText : Ui.FAINT);
-            Ui.toggle(canvas, tx + tw - 26, buttonY, state, toggleHover);
-            controls.add(new Control(tx, buttonY - 3, tw, 18, () -> client.toggle(module)));
-            if (focus == toggleIndex) canvas.rect(tx + tw - 26, buttonY + 14, 24, 1, Ui.accent);
+            int fill=Ui.mix(Ui.CARD,Ui.CARD_HOVER,lift);
+            Ui.rounded(canvas,cx,cy,cellWidth,cardHeight,8,fill);
+            int index=controls.size();
+            controls.add(new Control(cx,cy,cellWidth,cardHeight,()->openSettings(module)));
+            boolean roomy = cardHeight >= 65;
+            int box=roomy?24:19;
+            Ui.rounded(canvas,cx+8,cy+8,box,box,6,Ui.mix(Ui.RAISED,Ui.accentSoft,state));
+            ModuleIcons.draw(canvas,module,cx+8+(box-16)/2,cy+8+(box-16)/2,16,on?ACCENT:MUTED);
+            int textX=cx+box+15, limit=cellWidth-box-22;
+            float scale=roomy?1.12f:1;
+            canvas.textScaled(fit(canvas,module.title,(int)(limit/scale)),textX,cy+9,TEXT,scale,false);
+            if(roomy) canvas.text(fit(canvas,module.category,limit),textX,cy+22,Ui.FAINT);
+            if(roomy) canvas.text(fit(canvas,module.description,cellWidth-16),cx+8,cy+Math.min(39,cardHeight-30),MUTED);
+            if(focus==index) canvas.rect(cx+10,cy,cellWidth-20,1,Ui.accent);
+            int by=cy+cardHeight-19;
+            Ui.symbol(canvas,5,cx+9,by,12,hover?TEXT:Ui.FAINT);
+            String label=on?"Enabled":"Disabled";
+            int tx=cx+cellWidth-34;
+            int left=tx-canvas.textWidth(label)-7;
+            canvas.text(label,left,by+2,on?ACCENT:Ui.FAINT);
+            Ui.toggle(canvas,tx,by,state,over(left,by-4,cx+cellWidth-left,20));
+            if(focus==controls.size()) canvas.rect(tx,by+14,24,1,Ui.accent);
+            controls.add(new Control(left-3,by-4,cx+cellWidth-left+3,21,()->client.toggle(module)));
         }
         if (rows > capacity) {
             int barHeight = Math.max(10, height * capacity / rows), position = listScroll * Math.max(0, height - barHeight) / Math.max(1, rows - capacity);
@@ -742,7 +752,7 @@ final class CairnMenu {
     }
     private void bindButton(Canvas canvas, Bind bind, int x, int y, int w, int h) {
         boolean waiting = client.listening() == bind;
-        button(canvas, waiting ? "Press a key..." : bind.label + ": " + client.keyName(bind), x, y, w, h, waiting ? SOFT : QUIET, waiting ? ACCENT : TEXT, () -> client.listen(bind));
+        button(canvas, waiting ? "Press a key or click..." : bind.label + ": " + client.keyName(bind), x, y, w, h, waiting ? SOFT : QUIET, waiting ? ACCENT : TEXT, () -> client.listen(bind));
     }
     private List<Setting> options(Module module) {
         List<Setting> list = new ArrayList<Setting>();
@@ -1048,7 +1058,55 @@ final class CairnMenu {
         if (on) canvas.text(fit(canvas, "In use", x + w - tx - 6), tx, y + 24, Ui.accentText);
         controls.add(new Control(x, y, w, 42, action));
     }
+    private int preferenceTab;
     private void prefsPage(Canvas canvas, int x, int y, int w, int h) {
+        String[] tabs={"Appearance","Interface","Keybinds"};
+        int width=Math.min(98,w/3);
+        for(int i=0;i<tabs.length;i++) {
+            final int t=i;
+            button(canvas,tabs[i],x+i*width,y,width-4,21,t==preferenceTab?SOFT:QUIET,t==preferenceTab?ACCENT:TEXT,()->preferenceTab=t);
+        }
+        y+=29;
+        if(preferenceTab==2) {
+            if(!client.keysManaged()) { canvas.text("Use Minecraft Controls",x,y,TEXT); return; }
+            canvas.text(fit(canvas,client.binding()?"Press a key or mouse button. Esc cancels.":"Choose a binding to change it.",w),x,y+1,MUTED);
+            int half=(w-6)/2, step=Math.min(46,Math.max(19,(h-43)/3));
+            Bind[] binds={Bind.MENU,Bind.ZOOM,Bind.FREELOOK,Bind.PERSPECTIVE,Bind.SNAPLOOK,Bind.RECONNECT};
+            for (int i = 0; i < binds.length; i++) {
+                Bind bind = binds[i];
+                int left = x + i % 2 * (half + 6), top = y + 14 + i / 2 * step;
+                if (half < 160 || step < 32) {
+                    bindButton(canvas, bind, left, top, half, step - 3);
+                    continue;
+                }
+                boolean waiting = client.listening() == bind;
+                boolean hover = over(left, top, half, step - 5);
+                int mid = top + (step - 5) / 2;
+                Ui.rounded(canvas, left, top, half, step - 5, 7, waiting ? SOFT : hover ? Ui.CARD_HOVER : Ui.CARD);
+                Ui.symbol(canvas, CairnClient.mouseCode(client.keyCode(bind)) ? 16 : 15, left + 10, mid - 8, 16, waiting ? ACCENT : MUTED);
+                String key = waiting ? "Listening..." : fit(canvas, client.keyName(bind), half / 2 - 18);
+                int keyWidth = canvas.textWidth(key) + 14, keyX = left + half - keyWidth - 9;
+                canvas.text(fit(canvas, bind.label, keyX - left - 36), left + 32, mid - 4, TEXT);
+                Ui.outlined(canvas, keyX, mid - 9, keyWidth, 18, 5, Ui.RAISED, waiting ? ACCENT : Ui.EDGE);
+                canvas.text(key, keyX + 7, mid - 4, Ui.accentText);
+                controls.add(new Control(left, top, half, step - 5, () -> client.listen(bind)));
+            }
+            return;
+        }
+        if(preferenceTab==1) {
+            interfacePage(canvas,x,y,w,h-29);
+            return;
+        }
+        if(h<215) {
+            String[] options={"ui.mode","ui.style","ui.theme"};
+            String[][] choices={Ui.MODES,Ui.STYLES,Ui.THEMES};
+            for(int i=0;i<3;i++) {
+                String key=options[i]; String[] names=choices[i];
+                String current=client.option(key,names[0]);
+                button(canvas,current,x,y+i*21,w,18,QUIET,TEXT,()->client.setOption(key,names[(Arrays.asList(names).indexOf(current)+1)%names.length]));
+            }
+            return;
+        }
         section(canvas, "Look", "Dark or light, solid or see-through glass", x, y, w);
         String mode = client.option("ui.mode", "Dark"), style = client.option("ui.style", "Solid");
         int lookHalf = (w - 10) / 2, cardW = (lookHalf - 6) / 2;
@@ -1063,7 +1121,7 @@ final class CairnMenu {
         y += 70;
         section(canvas, "Accent", "Color for highlights and switches", x, y, w);
         String current = client.option("ui.theme", "Ember");
-        int sw = Math.max(48, Math.min(82, (w - (Ui.THEMES.length - 1) * 6) / Ui.THEMES.length));
+        int sw = Math.min(82,(w - (Ui.THEMES.length - 1) * 6) / Ui.THEMES.length);
         for (int i = 0; i < Ui.THEMES.length; i++) {
             final String name = Ui.THEMES[i];
             int sx = x + i * (sw + 6), sy = y + 14;
@@ -1077,41 +1135,30 @@ final class CairnMenu {
             canvas.text(fit(canvas, name, sw - 12), sx + 6, sy + 29, on ? TEXT : Ui.MUTED);
             controls.add(new Control(sx, sy, sw, 42, () -> client.setOption("ui.theme", name)));
         }
-        int row = y + 70;
-        section(canvas, "Interface", null, x, row, w);
-        row += 14;
-        final boolean anim = !"false".equals(client.option("ui.animations", "true"));
-        settingToggle(canvas, anim, x, row, () -> client.setOption("ui.animations", String.valueOf(!anim)));
-        canvas.text("Animations", x + 70, row + 7, Ui.MUTED);
-        final boolean title = client.enabled(Module.TITLE_TWEAKER);
-        settingToggle(canvas, title, x + w / 2, row, () -> client.toggle(Module.TITLE_TWEAKER));
-        canvas.text(fit(canvas, "Cairn main menu (off: Minecraft's)", w / 2 - 74), x + w / 2 + 70, row + 7, Ui.MUTED);
-        row += 30;
-        final boolean cosmeticsShown = client.cosmetics.visible();
-        settingToggle(canvas, cosmeticsShown, x, row, () -> client.cosmetics.visible(!cosmeticsShown));
-        canvas.text("Show other players' capes", x + 70, row + 7, Ui.MUTED);
-        final boolean deaths = !"false".equals(client.option("waypoints.death", "true"));
-        settingToggle(canvas, deaths, x + w / 2, row, () -> client.setOption("waypoints.death", String.valueOf(!deaths)));
-        canvas.text("Death waypoints", x + w / 2 + 70, row + 7, Ui.MUTED);
-        row += 30;
-        final boolean smooth = client.smoothMenus();
-        settingToggle(canvas, smooth, x, row, () -> client.setOption("ui.font", smooth ? "minecraft" : "smooth"));
-        canvas.text(fit(canvas, "Smooth font (off: Minecraft's)", w / 2 - 74), x + 70, row + 7, Ui.MUTED);
-        final boolean smoothHud = client.smoothHud();
-        settingToggle(canvas, smoothHud, x + w / 2, row, () -> client.setOption("hud.font", smoothHud ? "minecraft" : "smooth"));
-        canvas.text(fit(canvas, "Smooth font on the HUD", w / 2 - 74), x + w / 2 + 70, row + 7, Ui.MUTED);
-        row += 38;
-        if (client.keysManaged()) {
-            section(canvas, "Keys", "Click, then press a key. Escape clears.", x, row, w);
-            row += 14;
-            int half = (w - 6) / 2;
-            Bind[] binds = { Bind.MENU, Bind.ZOOM, Bind.FREELOOK, Bind.PERSPECTIVE, Bind.SNAPLOOK, Bind.RECONNECT };
-            for (int i = 0; i < binds.length; i++) bindButton(canvas, binds[i], x + i % 2 * (half + 6), row + i / 2 * 26, half, 22);
-            row += 82;
+    }
+    private void interfacePage(Canvas canvas,int x,int y,int w,int h) {
+        String[] names={"Menu animations","Cairn title screen","Show cosmetics","Death waypoints","Smooth menu font","Smooth HUD font"};
+        String[] keys={"ui.animations","","cosmetics.show","waypoints.death","ui.font","hud.font"};
+        int half=(w-6)/2,step=Math.min(30,Math.max(20,(h-4)/3));
+        for(int i=0;i<names.length;i++) {
+            final int k=i;
+            boolean on=i==1?client.cairnTitle():i==4?client.smoothMenus():i==5?client.smoothHud():!"false".equals(client.option(keys[i],"true"));
+            int left=x+i%2*(half+6),top=y+i/2*step;
+            Ui.rounded(canvas,left,top,half,step-3,5,Ui.CARD);
+            canvas.text(fit(canvas,names[i],half-44),left+6,top+(step-11)/2,TEXT);
+            Ui.toggle(canvas,left+half-30,top+(step-15)/2,on?1:0,over(left,top,half,step-3));
+            controls.add(new Control(left,top,half,step-3,()->{
+                if(k==1) client.toggle(Module.TITLE_TWEAKER);
+                else client.setOption(keys[k],k>=4?(on?"minecraft":"smooth"):String.valueOf(!on));
+            }));
         }
-        section(canvas, "Presets", "Turn on a ready set of modules", x, row, w);
-        row += 14;
-        String[] names = { "Minimal", "Combat", "Explore" };
-        for (int i = 0; i < 3; i++) { final int preset = i; button(canvas, names[i], x + i * 92, row, 86, 22, SURFACE, TEXT, () -> client.preset(preset)); }
+        if(h<step*3+42) return;
+        int row=y+step*3+6;
+        section(canvas,"Presets",null,x,row,w);
+        String[] namesPreset={"Minimal","Combat","Explore"};
+        for(int i=0;i<3;i++) {
+            final int preset=i;
+            button(canvas,namesPreset[i],x+i*(w/3),row+13,w/3-4,20,SURFACE,TEXT,()->client.preset(preset));
+        }
     }
 }

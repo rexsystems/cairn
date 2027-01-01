@@ -81,7 +81,26 @@ final class ModuleIcons {
         }
     }
     static void draw(CairnClient.Canvas canvas, Module module, int x, int y, int size, int color) {
-        drawMask(canvas, mask(module), x, y, size, color);
+        int symbol;
+        switch(module) {
+            case FPS: symbol=12; break;
+            case COORDINATES: case DIRECTION: case BIOME: symbol=28; break;
+            case PING: case TPS: symbol=14; break;
+            case KEYSTROKES: symbol=15; break;
+            case CPS: symbol=16; break;
+            case SHIELD: case ARMOR: case ARMOR_POINTS: symbol=17; break;
+            case CLOCK: case WORLD_TIME: case SESSION: symbol=19; break;
+            case EFFECTS: case SPRINT: symbol=18; break;
+            case CROSSHAIR: case REACH: symbol=13; break;
+            case ZOOM: symbol=6; break;
+            case SPEED: case COMBO: symbol=22; break;
+            case SERVER: symbol=10; break;
+            case BLOCK_INDICATOR: case INVENTORY: case PACK_DISPLAY: symbol=20; break;
+            case MEMORY: case SYSTEM_RESOURCES: case HEARTS: symbol=27; break;
+            default: symbol=module.category.equals("Visuals")?21:module.category.equals("Controls")?5:24;
+        }
+        if(canvas.guiScale()>0) Ui.symbol(canvas,symbol,x,y,size,color);
+        else drawMask(canvas, mask(module), x, y, size, color);
     }
     static void sample(CairnClient.Canvas canvas, String type, int x, int y, int size) {
         String mask = type.equals("helmet") ? "3c7e7e6666420000" : type.equals("chest") ? "66ff7e3c3c3c0000" : type.equals("legs") ? "7e7e666666660000" : type.equals("boots") ? "0066666666ee0000" : type.equals("potion") ? "18183c7e7e3c0000" : "183c7e5a5a3c1800";

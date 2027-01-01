@@ -68,7 +68,7 @@ public final class CairnFabricMapped implements ClientModInitializer {
         client = new CairnClient(net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir());
         client.manageKeys(GLFW.GLFW_KEY_RIGHT_SHIFT, "Right Shift", GLFW.GLFW_KEY_C, "C");
     }
-    private static boolean key(int code) { return InputConstants.isKeyDown(Minecraft.getInstance().getWindow().getWindow(), code); }
+    private static boolean key(int code) { return CairnClient.mouseCode(code) ? client.mouseHeld(code) : InputConstants.isKeyDown(Minecraft.getInstance().getWindow().getWindow(), code); }
     private static boolean zooming() {
         Minecraft mc = Minecraft.getInstance();
         return client != null && mc.player != null && mc.screen == null && key(client.keyCode(CairnClient.Bind.ZOOM));
@@ -93,7 +93,7 @@ public final class CairnFabricMapped implements ClientModInitializer {
     private static void cameraModes() {
         Minecraft mc = Minecraft.getInstance();
         boolean input = mc.player != null && mc.screen == null && mc.isWindowActive();
-        java.util.function.IntPredicate held = code -> input && InputConstants.isKeyDown(mc.getWindow().getWindow(), code);
+        java.util.function.IntPredicate held = code -> input && key(code);
         boolean free = input && client.enabled(Module.FREELOOK) && held.test(client.keyCode(CairnClient.Bind.FREELOOK));
         if (!orbit && !free && client.perspectivePressed(held.test(client.keyCode(CairnClient.Bind.PERSPECTIVE)))) mc.options.setCameraType(mc.options.getCameraType().cycle());
         boolean snap = !free && client.snaplook(held.test(client.keyCode(CairnClient.Bind.SNAPLOOK)));
@@ -130,6 +130,7 @@ public final class CairnFabricMapped implements ClientModInitializer {
     }
     private static final String GAME_VERSION = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("minecraft").map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("unknown");
     public static void tick() {
+        if (client != null && (!Minecraft.getInstance().isWindowActive() || Minecraft.getInstance().screen != null)) client.releaseButtons();
         if (client == null) return;
         Minecraft mc = Minecraft.getInstance();
         mc.options.smoothCamera = client.smoothCamera(zooming(), mc.options.smoothCamera);
@@ -224,6 +225,16 @@ public final class CairnFabricMapped implements ClientModInitializer {
     private static String biome(Minecraft mc) {
         ResourceLocation key = mc.level.registryAccess().registryOrThrow(Registry.BIOME_REGISTRY).getKey(mc.level.getBiome(mc.player.blockPosition()));
         return key == null ? "Unknown biome" : key.getPath().replace('_', ' ');
+    }
+    public static boolean mouseButton(int button, int action) {
+        if (client == null) return false;
+        Minecraft mc = Minecraft.getInstance();
+        int code = CairnClient.mouseCode(button, 0, 1, 2);
+        if (client.mouseInput(code, action == 1, mc.screen instanceof Menu)) return true;
+        if (action != 1) return false;
+        if (CairnClient.mouseCode(code) && (mc.screen == null || button != 0) && keyPress(code, action)) return true;
+        click(button);
+        return false;
     }
     public static void click(int button) {
         if (client != null && Minecraft.getInstance().screen == null && (button == 0 || button == 1)) client.click(button == 1);

@@ -119,6 +119,26 @@ public final class ClientInteractionTest {
         check(client.escape() && !client.binding() && client.keyCode(Bind.ZOOM) == 67, "Escape cancels rebinding");
         CairnClient restored = new CairnClient(directory); restored.manageKeys(344, "Right Shift", 67, "C");
         check(restored.keyCode(Bind.MENU) == 82 && restored.keyName(Bind.MENU).equals("R"), "Key bindings persist");
+        int[] sdl = {1, 3, 2, 4, 5, 6, 7, 8};
+        for (int i = 0; i < sdl.length; i++) {
+            int code = CairnClient.mouseCode(i, 0, 1, 2);
+            check(code == CairnClient.mouseCode(sdl[i], 1, 3, 2), "SDL and GLFW bindings match");
+            restored.listen(Bind.ZOOM);
+            check(!restored.mouseInput(code, false, true) && restored.binding(), "Ignore release of the selection click");
+            check(restored.mouseInput(code, true, true) && !restored.mouseHeld(code), "Capture without activating");
+            check(restored.keyName(Bind.ZOOM).equals("Mouse " + (i + 1)), "Mouse button label");
+            restored.mouseInput(code, true, false);
+            check(restored.mouseHeld(restored.keyCode(Bind.ZOOM)), "Gameplay press");
+            restored.mouseInput(code, false, false);
+            check(!restored.mouseHeld(code), "Gameplay release");
+        }
+        int side = CairnClient.mouseCode(4, 1, 3, 2);
+        restored.listen(Bind.MENU);
+        check(restored.mouseInput(side, true, true) && !restored.consumeMenuClose(), "Capture keeps menu open");
+        check(restored.mouseInput(side, true, true) && restored.consumeMenuClose(), "Side button closes menu");
+        CairnClient loaded = new CairnClient(directory); loaded.manageKeys(344, "Right Shift", 67, "C");
+        check(loaded.menuKey(side) && loaded.keyName(Bind.MENU).equals("Mouse 4"), "Mouse binding persists");
+
 
         if (!client.enabled(Module.ZOOM)) client.toggle(Module.ZOOM);
         client.setting(Module.ZOOM, Setting.SMOOTH_ZOOM, 0);
