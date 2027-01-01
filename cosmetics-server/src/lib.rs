@@ -5,6 +5,7 @@ pub mod config;
 pub mod db;
 pub mod limit;
 mod social;
+mod voice;
 
 use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
@@ -58,6 +59,7 @@ pub struct AppState {
     challenges: Mutex<HashMap<String, (String, Instant)>>,
     presence: Mutex<HashMap<String, social::Presence>>,
     social: social::Social,
+    voice: voice::Relay,
     http: reqwest::Client,
 }
 
@@ -137,6 +139,7 @@ impl AppState {
             challenges: Mutex::new(HashMap::new()),
             presence: Mutex::new(HashMap::new()),
             social: social::Social::default(),
+            voice: voice::Relay::default(),
             http,
         }))
     }
@@ -195,6 +198,7 @@ pub fn router(state: Shared) -> Router {
         .route("/v1/me/equipped", put(set_equipped))
         .route("/v1/heartbeat", post(heartbeat))
         .route("/v1/players", get(players))
+        .route("/v1/voice", get(voice::connect))
         .route("/v1/friends", get(social::list))
         .route("/v1/friends/requests", post(social::send_request))
         .route("/v1/friends/requests/{uuid}/{action}", post(social::answer_request))

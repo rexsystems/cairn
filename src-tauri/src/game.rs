@@ -277,7 +277,13 @@ pub async fn launch(app: AppHandle, paths: Paths, games: Arc<Games>, id: String,
             "mc_version": inst.mc_version,
         }),
     );
-    crate::discord::set_playing(crate::discord::Session::new(&id, &inst.name, &inst.mc_version, &inst.loader, inst.loader_version.as_deref()));
+    let mut activity = crate::discord::Session::new(&id, &inst.name, &inst.mc_version, &inst.loader, inst.loader_version.as_deref());
+    if inst.use_cairn {
+        let path = dir.join(".cairn/presence.txt");
+        let _ = std::fs::remove_file(&path);
+        activity.game_presence = Some(path);
+    }
+    crate::discord::set_playing(activity);
 
     if settings.hide_on_launch {
         if let Some(w) = app.get_webview_window("main") {

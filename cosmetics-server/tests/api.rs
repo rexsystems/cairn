@@ -702,3 +702,36 @@ async fn privacy_changes_revoke_queued_activity_before_and_after_restart() {
         }
     }
 }
+
+#[tokio::test]
+async fn voice_is_authenticated_and_scoped_to_current_friends() {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message};
+    use tokio::time::{timeout, Duration};
+    let h = harness(|_| {}).await;
+    let a = h.login("Alex", ALEX).await;
+    let b = h.login("Bob", BOB).await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}/v1/voice", listener.local_addr().unwrap());
+    let app = h.app.clone();
+    let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let connect = |token: &str| {
+        let mut req = url.as_str().into_client_request().unwrap();
+        req.headers_mut().insert(header::AUTHORIZATION, format!("Bearer {token}").parse().unwrap());
+        tokio_tungstenite::connect_async(req)
+    };
+    assert!(connect("invalid").await.is_err());
+    let (mut alex, _) = connect(&a).await.unwrap();
+    let (mut bob, _) = connect(&b).await.unwrap();
+    let packet = |id: &str| Message::Binary([id.as_bytes(), &[42;1280]].concat().into());
+    alex.send(packet(BOB)).await.unwrap();
+    assert!(timeout(Duration::from_millis(100), bob.next()).await.is_err());
+    befriend(&h, &a, &b, "Bob", BOB, ALEX).await;
+    alex.send(packet(BOB)).await.unwrap();
+    assert_eq!(timeout(Duration::from_secs(2), bob.next()).await.unwrap().unwrap().unwrap(), packet(ALEX));
+    let (status, _) = h.call("DELETE", &format!("/v1/friends/{BOB}"), Some(&a), None).await;
+    assert!(status.is_success());
+    alex.send(packet(BOB)).await.unwrap();
+    assert!(timeout(Duration::from_millis(100), bob.next()).await.is_err());
+    task.abort();
+}

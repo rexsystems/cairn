@@ -66,6 +66,7 @@ public final class CairnFabric implements ClientModInitializer {
     }
     private static Cosmetics.Look look(Entity entity) { return client == null || entity == null ? null : client.cosmetics.look(entity.getUUID().toString()); }
     public static void dress(Avatar entity, AvatarRenderState state) {
+        if (Extras.on(Module.TIERS, Setting.NAME_TAG)) state.nameTag = ServerFeatures.tag(entity.getName().getString(),state.nameTag);
         if (!(entity instanceof AbstractClientPlayer)) return;
         Cosmetics.Look look = look(entity);
         if (client == null || !client.cosmetics.visible() || !client.cosmetics.setting("capes", true)) return;
@@ -176,9 +177,11 @@ public final class CairnFabric implements ClientModInitializer {
     }
     public static void turn(net.minecraft.client.player.LocalPlayer player, double dx, double dy) {
         cameraModes(); updateOrbit();
+        if (client != null && client.showing(Module.MOUSE_STROKES)) client.movement(dx, dy);
         if (orbit) { orbitYaw = (orbitYaw + (float) dx * .15f) % 360; orbitPitch = Math.max(-90, Math.min(90, orbitPitch + (float) dy * .15f)); }
         else player.turn(dx, dy);
     }
+    public static void layFlat(PoseStack pose) { Compat.face(pose,new org.joml.Quaternionf().rotateX((float)Math.PI/2)); }
     public static boolean hideCrosshair() { return client != null && client.enabled(Module.CROSSHAIR) && client.setting(Module.CROSSHAIR, CairnClient.Setting.CROSS_HIDE_VANILLA) == 1; }
     public void onInitializeClient() {
         if ("false".equals(System.getProperty("cairn.client.enabled"))) return;
@@ -213,12 +216,14 @@ public final class CairnFabric implements ClientModInitializer {
         }));
     }
     /** Key events arrive between ticks, so a quick tap of the menu key is never missed. */
-    private static boolean key(int code) {
+    static boolean key(int code) {
+        if (code < 0) return false;
         return CairnClient.mouseCode(code) ? client.mouseHeld(code) : Compat.keyDown(code);
     }
     public static boolean keyPress(int key, int action) {
         Minecraft mc = Minecraft.getInstance();
         Screen screen = mc.gui.screen();
+        if (client != null && action == 1 && key >= 0 && screen == null && mc.player != null && Extras.key(mc, key)) return true;
         if (client != null && action == 1 && key >= 0 && screen == null && client.enabled(Module.STOPWATCH)) {
             if (client.keyCode(CairnClient.Bind.TIMER) == key) { client.timer(false); return true; }
             if (client.keyCode(CairnClient.Bind.TIMER_RESET) == key) { client.timer(true); return true; }
@@ -234,7 +239,7 @@ public final class CairnFabric implements ClientModInitializer {
         if (screen != null) client.openModules();
         return true;
     }
-    public static boolean scroll(double amount) { return client != null && client.zoomScroll(zooming(), amount); }
+    public static boolean scroll(double amount) { return client != null && (Tooltips.scroll(amount) || Extras.scroll(amount) || client.zoomScroll(zooming(), amount)); }
     public static boolean zooming() {
         Minecraft mc = Minecraft.getInstance();
         return client != null && client.enabled(Module.ZOOM) && mc.player != null && mc.gui.screen() == null && key(client.keyCode(CairnClient.Bind.ZOOM));
@@ -254,6 +259,7 @@ public final class CairnFabric implements ClientModInitializer {
         if (client.cairnTitle() && mc.gui.screen() != null && mc.gui.screen().getClass() == net.minecraft.client.gui.screens.TitleScreen.class) mc.gui.setScreen(new Title());
         mc.options.smoothCamera = client.smoothCamera(zooming(), mc.options.smoothCamera);
         client.clientTick();
+        Extras.tick(mc, GAME_VERSION);
         client.inventoryOpen(mc.gui.screen() != null && !(mc.gui.screen() instanceof Menu) && !(mc.gui.screen() instanceof Title));
         client.cosmetics.account(mc.getUser().getName(), mc.getUser().getProfileId().toString(), mc.getUser().getAccessToken());
         if (mc.level != null && ticks % 20 == 0) for (AbstractClientPlayer player : mc.level.players()) look(player);
@@ -402,6 +408,7 @@ public final class CairnFabric implements ClientModInitializer {
                 graphics.nextStratum();
             }
             public int textWidth(String value) { return Minecraft.getInstance().font.width(CairnFabric.text(value)); }
+            public void portrait(int x, int y, int w, int h) { Compat.portrait(graphics, x, y, w, h); }
             public void icon(Object icon, int x, int y, int size) {
                 if (icon instanceof String key && PREVIEW_TEXTURES.containsKey(key)) {
                     Identifier id = Identifier.withDefaultNamespace("textures/" + PREVIEW_TEXTURES.get(key) + ".png");
@@ -433,6 +440,7 @@ public final class CairnFabric implements ClientModInitializer {
     }
     public static void hud(GuiGraphicsExtractor graphics) {
         Minecraft mc = Minecraft.getInstance();
+        if (client != null && mc.player != null && !mc.gui.hud.isHidden()) Extras.overlay(graphics);
         if (client != null && mc.player != null && !mc.gui.hud.isHidden() && !(mc.gui.screen() instanceof Menu)) client.renderHud(canvas(graphics), graphics.guiWidth(), graphics.guiHeight());
     }
     public static net.minecraft.client.gui.components.AbstractWidget titleSwitch(int width, int height) {

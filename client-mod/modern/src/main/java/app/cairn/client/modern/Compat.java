@@ -9,6 +9,13 @@ import net.minecraft.resources.Identifier;
 /** Game API that moved between 26.x releases. Versions with a different API ship their own copy of this file. */
 final class Compat {
     private Compat() { }
+    static String filterConfig(String config) { return config.replace("screentriangle","screenquad"); }
+    static void drawCurrent(GuiGraphicsExtractor g) {  }
+    static void portrait(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        var player = Minecraft.getInstance().player;
+        if (player == null) return;
+        net.minecraft.client.gui.screens.inventory.InventoryScreen.extractEntityInInventoryFollowsMouse(g, x, y, x + w, y + h, Math.max(1, (int) (h * .44)), .0625f, x + w / 2f, y + h / 3f, player);
+    }
     static void register(Identifier id, byte[] png) throws java.io.IOException {
         com.mojang.blaze3d.platform.NativeImage image = com.mojang.blaze3d.platform.NativeImage.read(png);
         Minecraft.getInstance().getTextureManager().register(id, new net.minecraft.client.renderer.texture.DynamicTexture(id::toString, image));

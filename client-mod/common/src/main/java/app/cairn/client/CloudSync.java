@@ -14,7 +14,7 @@ import java.util.stream.Stream;
 public final class CloudSync {
     static final long PUSH_DELAY = 8_000, LIMIT = 900_000;
     /** Keys that describe this computer or this sync itself, so they never travel. Key codes differ between game versions. */
-    static boolean localKey(String key) { return key.startsWith("cloud.") || key.startsWith("key.") || key.equals("cosmetics.url") || key.equals("menu.page") || key.equals("hud.style.version"); }
+    static boolean localKey(String key) { return key.startsWith("draft.") || key.startsWith("VOICE.") || key.startsWith("DISCORD.") || key.startsWith("BACKUPS.") || key.startsWith("HYPIXEL.") || key.startsWith("cloud.") || key.startsWith("key.") || key.equals("cosmetics.url") || key.equals("menu.page") || key.equals("hud.style.version"); }
     private final CairnClient client;
     private final Path game;
     private final AtomicBoolean running = new AtomicBoolean();

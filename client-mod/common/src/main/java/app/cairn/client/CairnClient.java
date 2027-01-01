@@ -14,6 +14,7 @@ public final class CairnClient {
         /** Draws part of a cosmetics texture key; adapters without image support skip it. */
         default void image(String texture, int x, int y, int width, int height, float u0, float v0, float u1, float v1) { }
         default void icon(Object icon, int x, int y, int size) { if (icon instanceof String) image((String) icon, x, y, size, size, 0, 0, 1, 1); }
+        default void portrait(int x, int y, int w, int h) { }
         /** Return true when the adapter has installed a clipping rectangle. */
         default boolean clip(int x, int y, int w, int h) { return false; }
         default void endClip() { }
@@ -110,6 +111,30 @@ public final class CairnClient {
         MINIMAP("Minimap", "Show the corner map in game", "Visuals", false, true),
         ITEM_COUNTER("Item counter", "Count all stacks of the held item", "HUD", true, false),
         STOPWATCH("Stopwatch", "Start, pause and reset a timer", "HUD", true, false),
+        MOUSE_STROKES("Mouse movement", "Track mouse direction and speed", "HUD", true, false),
+        PLAYER_MODEL("Player model", "Live character and equipped armor", "HUD", true, false),
+        DAMAGE_INDICATOR("Damage indicator", "Direction of incoming hits", "HUD", true, false),
+        JUMP_RESET("Jump reset", "Measure jump timing relative to a hit", "HUD", true, false),
+        CAMERA("Camera", "Third-person distance and framing", "Visuals", false, false),
+        ANIMATIONS("Animations", "Hurt tilt, swing speed and damage flash", "Visuals", false, false),
+        ITEM_PHYSICS("Item physics", "Dropped items settle when they land", "Visuals", false, false),
+        CUSTOM_FOG("Fog", "Distance, water, lava and sky color", "Visuals", false, false),
+        TAB_LIST("Tab list", "Player list layout and latency", "Visuals", false, false),
+        SUBTITLES("Subtitle colors", "Color Minecraft subtitles by sound category", "Visuals", false, false),
+        TOOLTIPS("Tooltips", "Item rarity, durability and equipment details", "Visuals", false, false),
+        SHULKER("Shulker tooltips", "Preview container contents on hover", "Visuals", false, false),
+        ADVANCEMENTS("Advancements", "Progress summary on the advancement screen", "Visuals", false, false),
+        SEARCH_KEYS("Keybind search", "Find controls by name or assigned key", "Controls", false, false),
+        AUTO_TEXT("Auto text", "Save chat drafts and review before sending", "Controls", false, false),
+        BACKUPS("World backups", "Local single-player saves in the backups folder", "Controls", false, false),
+        SCREENSHOT("Screenshots", "Screenshot preview and automatic death captures", "Visuals", false, false),
+        DISCORD("Discord presence", "Choose what the launcher shares on Discord", "Controls", false, false),
+        HYPIXEL("Hypixel", "Lobby, friend and match chat on Hypixel", "Controls", false, false),
+        TIERS("Tier tags", "Show local player tiers from config/cairn-tiers.csv", "Visuals", false, false),
+        COLOR_FILTER("Color saturation", "Adjust world colors", "Visuals", false, false),
+        MOTION_BLUR("Motion blur", "Blend successive world frames", "Visuals", false, false),
+        SOUND_FILTERS("Sound filters", "Reverb and sound through walls and liquids", "Controls", false, false),
+        VOICE("Voice chat", "Push to talk with nearby Cairn friends", "Controls", false, false),
         FREELOOK("Freelook", "Hold to orbit the camera without turning your player", "Visuals", false, false);
         public final String title, description, category;
         public final boolean hud, defaultEnabled;
@@ -165,6 +190,195 @@ public final class CairnClient {
         EFFECT_NAME("Effect name", 1, 0, 1, 1), AMPLIFIER("Show amplifier", 1, 0, 1, 1),
         ARMOR_INVERT("Boots first", 0, 0, 1, 1), INVENTORY_HOTBAR("Include hotbar", 1, 0, 1, 1),
         SLOT_BACKGROUND("Slot backgrounds", 1, 0, 1, 1),
+        MOUSE_WIDTH("Width", 60, 24, 150, 1),
+        MOUSE_HEIGHT("Height", 44, 20, 110, 1),
+        SENSITIVITY("Sensitivity", 100, 10, 400, 5),
+        MODEL_SIZE("Height", 64, 32, 120, 1),
+        HIT_RANGE("Range in blocks", 48, 4, 128, 1),
+        HIT_TIME("Display ms", 1500, 200, 5000, 100),
+        JUMP_WINDOW("Timing window in ticks", 5, 1, 20, 1),
+        JUMP_MS("Milliseconds", 0, 0, 1, 1),
+        DISTANCE("Distance x10", 40, 5, 160, 1),
+        DIST_STEP("Scroll step x10", 5, 1, 30, 1),
+        OFFSET_X("Horizontal x10", 0, -20, 20, 1),
+        OFFSET_Y("Vertical x10", 0, -20, 20, 1),
+        CAMERA_YAW("Yaw", 0, -180, 180, 1),
+        CAMERA_PITCH("Pitch", 0, -90, 90, 1),
+        EASING("Smooth zoom", 1, 0, 1, 1),
+        EASE_RATE("Zoom speed", 25, 1, 100, 1),
+        TILT("Hurt tilt percent", 100, 0, 200, 5),
+        NO_DIRECTION("Disable hit direction", 0, 0, 1, 1),
+        SWING("Swing duration percent", 100, 25, 250, 5),
+        FLASH("Damage vignette", 0, 0, 1, 1),
+        FLASH_COLOR("Damage color", 0xffff3030, 0, 0, 0),
+        FLASH_POWER("Intensity", 45, 1, 100, 1),
+        FLASH_HEALTH("Below health", 20, 1, 40, 1),
+        FLAT_ITEMS("Flat dropped items", 0, 0, 1, 1),
+        ROTATION("Rotation speed", 100, 0, 400, 5),
+        NO_FOG("Disable fog", 0, 0, 1, 1),
+        FOG_START("Start percent", 100, 0, 300, 1),
+        FOG_END("End percent", 100, 1, 300, 1),
+        FOG_FIXED("Fixed start", 0, 0, 1, 1),
+        FOG_BLOCKS("Start in blocks", 48, 0, 512, 1),
+        OVERRIDE_FOG("Custom color", 0, 0, 1, 1),
+        FOG_COLOR("Fog color", 0xff9cb9de, 0, 0, 0),
+        WATER("Change water", 0, 0, 1, 1),
+        WATER_DENSITY("Water density", 100, 1, 300, 1),
+        LAVA("Change lava", 0, 0, 1, 1),
+        LAVA_DENSITY("Lava density", 100, 1, 300, 1),
+        CLEAR_EFFECTS("Ignore blindness and darkness", 0, 0, 1, 1),
+        PING_NUMBER("Numeric ping", 1, 0, 1, 1),
+        STATIC_PING("Fixed ping color", 0, 0, 1, 1),
+        PING_COLOR("Ping color", 0xff75dc93, 0, 0, 0),
+        NO_HEADER("Hide header", 0, 0, 1, 1),
+        NO_FOOTER("Hide footer", 0, 0, 1, 1),
+        EXTEND("More players", 0, 0, 1, 1),
+        SELF_FIRST("Self first", 0, 0, 1, 1),
+        NO_HEADS("Hide heads", 0, 0, 1, 1),
+        HAT("Hat layer", 1, 0, 1, 1),
+        TAB_TOGGLE("Toggle on press", 0, 0, 1, 1),
+        ROW_COLOR("Row color", 0xff404653, 0, 0, 0),
+        CAPTION_COLORS("Category colors", 1, 0, 1, 1),
+        CAP_HOSTILE("Hostile", 0xffff6666, 0, 0, 0),
+        CAP_NEUTRAL("Neutral", 0xffe4db85, 0, 0, 0),
+        CAP_MUSIC("Music", 0xff71efb1, 0, 0, 0),
+        CAP_WEATHER("Weather", 0xff78b9ff, 0, 0, 0),
+        CAP_PLAYERS("Players", 0xffffffff, 0, 0, 0),
+        CAP_AMBIENT("Ambient", 0xff96d8d0, 0, 0, 0),
+        CAP_BLOCKS("Blocks", 0xffffa466, 0, 0, 0),
+        CAP_VOICE("Voice", 0xffcc94ff, 0, 0, 0),
+        CAP_RECORDS("Records", 0xffff91c6, 0, 0, 0),
+        RARITY("Show rarity", 1, 0, 1, 1),
+        TOOL_DAMAGE("Durability", 1, 0, 1, 1),
+        TRIMS("Armor trim", 1, 0, 1, 1),
+        DYE("Dye color", 1, 0, 1, 1),
+        STACK_ICON("Item icon", 0, 0, 1, 1),
+        TOOL_SCROLL("Scrollable tooltips", 1, 0, 1, 1),
+        ENCHANT("Color enchantments", 1, 0, 1, 1),
+        ENCHANT_1("Level 1", 0xffffffff, 0, 0, 0),
+        ENCHANT_2("Level 2", 0xff77ed99, 0, 0, 0),
+        ENCHANT_3("Level 3", 0xff85cfff, 0, 0, 0),
+        ENCHANT_4("Level 4", 0xffd090ff, 0, 0, 0),
+        ENCHANT_5("Level 5", 0xffffcc66, 0, 0, 0),
+        HOLD_CONTAINER("Require key", 0, 0, 1, 1),
+        BOX_SCALE("Scale percent", 100, 50, 175, 5),
+        BOX_TINT("Match box color", 1, 0, 1, 1),
+        BOX_BG("Background", 1, 0, 1, 1),
+        SLOT_COLOR("Slot color", 0xff393c49, 0, 0, 0),
+        SLOT_EDGE("Slot border", 0, 0, 1, 1),
+        SLOT_LINE("Slot border color", 0xff858a92, 0, 0, 0),
+        SLOT_THICK("Slot border size", 1, 1, 4, 1),
+        DONE_COLOR("Complete", 0xff72db95, 0, 0, 0),
+        TODO_COLOR("Incomplete", 0xfffd996d, 0, 0, 0),
+        INFO_WIDTH("Panel width", 146, 90, 260, 1),
+        MARGIN_X("Horizontal margin", 8, 0, 80, 1),
+        MARGIN_Y("Vertical margin", 8, 0, 80, 1),
+        ENTRIES("Results", 10, 3, 20, 1),
+        HIDE_BOUND("Only unassigned", 0, 0, 1, 1),
+        ON_LEAVE("Back up on exit", 0, 0, 1, 1),
+        SCHEDULE("Scheduled backups", 0, 0, 1, 1),
+        INTERVAL("Interval amount", 30, 5, 240, 1),
+        CLEAN("Prune Cairn archives", 0, 0, 1, 1),
+        KEEP("Minimum to keep", 5, 1, 50, 1),
+        CAPTURE_DEATH("Capture on death", 0, 0, 1, 1),
+        NO_DEATH_PREVIEW("Hide death preview", 1, 0, 1, 1),
+        PREVIEW("Show preview", 1, 0, 1, 1),
+        DURATION("Preview ms", 3000, 500, 10000, 100),
+        ANIMATION("Slide out ms", 300, 0, 1500, 50),
+        SHOT_SCALE("Preview width", 128, 48, 320, 1),
+        TOP("Align top", 1, 0, 1, 1),
+        LEFT("Align left", 0, 0, 1, 1),
+        JPEG("Also save JPEG", 0, 0, 1, 1),
+        VERSION("Game version", 1, 0, 1, 1),
+        DIMENSION("Dimension", 0, 0, 1, 1),
+        SERVER_NAME("Server address", 0, 0, 1, 1),
+        WORLD_NAME("World name", 0, 0, 1, 1),
+        RIDING("Mount", 0, 0, 1, 1),
+        GAME_MODE("Hypixel mode", 0, 0, 1, 1),
+        NO_GG("Hide GG", 0, 0, 1, 1),
+        NO_JOIN("Hide lobby joins", 0, 0, 1, 1),
+        FRIENDS("Show friend messages", 1, 0, 1, 1),
+        AUTO_GG("Auto GG", 0, 0, 1, 1),
+        GG_DELAY("GG delay seconds", 2, 1, 10, 1),
+        AUTO_TIP("Auto tip", 0, 0, 1, 1),
+        TIP_INTERVAL("Tip interval minutes", 15, 5, 60, 1),
+        OOF("Death sound", 0, 0, 1, 1),
+        VOLUME("Volume", 70, 0, 100, 1),
+        TAB_TAG("Tab list", 1, 0, 1, 1),
+        NAME_TAG("Nametags", 1, 0, 1, 1),
+        HIGHEST("Highest tier", 1, 0, 1, 1),
+        SHOW_TYPE("Show game mode", 1, 0, 1, 1),
+        HT1("HT1", 0xffffcc55, 0, 0, 0),
+        LT1("LT1", 0xffffcc55, 0, 0, 0),
+        HT2("HT2", 0xffd9e5fa, 0, 0, 0),
+        LT2("LT2", 0xffd9e5fa, 0, 0, 0),
+        HT3("HT3", 0xfff4a675, 0, 0, 0),
+        LT3("LT3", 0xfff4a675, 0, 0, 0),
+        HT4("HT4", 0xff8bd4fd, 0, 0, 0),
+        LT4("LT4", 0xff8bd4fd, 0, 0, 0),
+        HT5("HT5", 0xff91d3aa, 0, 0, 0),
+        LT5("LT5", 0xff91d3aa, 0, 0, 0),
+        SAT("Color saturation", 100, 0, 200, 1),
+        BRIGHT("Brightness", 100, 0, 200, 1),
+        CONTRAST("Contrast", 100, 0, 200, 1),
+        HUE("Hue degrees", 0, -180, 180, 1),
+        LIQUID("Liquid filter", 1, 0, 1, 1),
+        WATER_GAIN("Underwater gain", 55, 0, 100, 1),
+        LAVA_GAIN("Lava gain", 35, 0, 100, 1),
+        OBSTRUCTION("Obstruction filter", 1, 0, 1, 1),
+        WALL_GAIN("Behind walls gain", 65, 0, 100, 1),
+        MAX_RANGE("Maximum distance", 48, 4, 128, 1),
+        FADE("Fade distance", 16, 1, 100, 1),
+        MIC_GAIN("Microphone gain", 100, 0, 200, 1),
+        OUTPUT_GAIN("Speaker gain", 100, 0, 200, 1),
+        THRESHOLD("Activation threshold", 5, 0, 100, 1),
+        MIC_TEST("Local mic test", 0, 0, 1, 1),
+        DAYS("Retention amount", 30, 1, 365, 1), BLUR("Blur amount", 35, 1, 90, 1),
+        NO_BLINK("Disable health flashing", 0, 0, 1, 1),
+        NO_EFFECT_PARTICLES("Hide camera potion particles", 0, 0, 1, 1),
+        REVERB("Reverb", 0, 0, 1, 1),
+        SKY_CHECK("Check sky", 1, 0, 1, 1),
+        ROOM_RANGE("Room radius", 12, 2, 32, 1),
+        VERB_AMOUNT("Reverb percent", 40, 0, 100, 1),
+        BASE_DECAY("Base decay ms", 1200, 100, 10000, 100),
+        MIN_DECAY("Min decay ms", 200, 100, 5000, 100),
+        DENSITY("Density", 100, 0, 100, 1),
+        DIFFUSION("Diffusion", 100, 0, 100, 1),
+        GAIN("Gain", 32, 0, 100, 1),
+        GAIN_HF("High frequency gain", 89, 0, 100, 1),
+        HF_RATIO("Decay HF ratio", 83, 10, 200, 1),
+        REFLECT_BASE("Reflections gain", 5, 0, 300, 1),
+        REFLECT_MULT("Reflection multiplier", 100, 0, 200, 1),
+        REFLECT_DELAY("Reflection delay ms", 15, 0, 300, 1),
+        LATE_BASE("Late gain", 126, 0, 1000, 1),
+        LATE_MULT("Late multiplier", 100, 0, 200, 1),
+        LATE_DELAY("Late delay ms", 22, 0, 100, 1),
+        AIR_HF("Air absorption HF", 994, 892, 1000, 1),
+        WATER_HF("Water high frequencies", 25, 0, 100, 1),
+        LAVA_HF("Lava high frequencies", 12, 0, 100, 1),
+        WALL_LIMIT("Max obstruction percent", 85, 0, 100, 1),
+        WALL_STEP("Obstruction per block", 8, 0, 50, 1),
+        SOFT_HARDNESS("Soft hardness x10", 8, 0, 50, 1),
+        HARD_HARDNESS("Dense hardness x10", 30, 1, 100, 1),
+        SOFT_BLAST("Soft blast resistance", 1, 0, 10, 1),
+        HARD_BLAST("Dense blast resistance", 6, 1, 50, 1),
+        CUSTOM_SHOT("Custom JPEG size", 0, 0, 1, 1),
+        SHOT_WIDTH("JPEG width", 1920, 320, 3840, 16),
+        SHOT_HEIGHT("JPEG height", 1080, 180, 2160, 9),
+        SHOT_CHAT("Screenshot chat", 1, 0, 1, 1),
+        VOICE_ACTIVATION("Voice activation", 0, 0, 1, 1),
+        MAX_VOLUME("Maximum volume", 85, 1, 100, 1),
+        RECEIVE("Receive audio", 1, 0, 1, 1),
+        HOURS_INTERVAL("Interval in hours", 0, 0, 1, 1),
+        HOURS_KEEP("Retention in hours", 0, 0, 1, 1),
+        MODE_FILTER("Filter by mode", 0, 0, 1, 1),
+        MODE_INDEX("Mode number", 1, 1, 20, 1),
+        DEATH_SOUND("Sound number", 1, 1, 4, 1),
+        EQUIPMENT("Equipment comparison", 0, 0, 1, 1),
+        EQUIP_SCALE("Comparison scale", 100, 50, 150, 5),
+        INPUT_DEVICE("Microphone", 0, 0, 128, 1),
+        OUTPUT_DEVICE("Speaker", 0, 0, 128, 1),
+        FRIEND_AUDIO("Receive friends out of range", 0, 0, 1, 1),
         LOG_DAYS("Keep logs for days", 3, 1, 30, 1), MIN_LOGS("Minimum archives to keep", 3, 1, 50, 1);
         public final String label;
         public final int initial, min, max, step;
@@ -173,7 +387,8 @@ public final class CairnClient {
         public boolean toggle() { return !color() && max == 1; }
     }
     /** Keys the adapter lets players rebind from the Cairn menu. */
-    public enum Bind { MENU("Menu key"), ZOOM("Zoom key"), PERSPECTIVE("Perspective"), SNAPLOOK("Snaplook"), RECONNECT("Reconnect"), FREELOOK("Freelook"), TIMER("Start / pause"), TIMER_RESET("Reset timer");
+    public enum Bind { MENU("Menu key"), ZOOM("Zoom key"), PERSPECTIVE("Perspective"), SNAPLOOK("Snaplook"), RECONNECT("Reconnect"), FREELOOK("Freelook"), TIMER("Start / pause"), TIMER_RESET("Reset timer"),
+        DIST_UP("Further"), DIST_DOWN("Closer"), DIST_SCROLL("Hold to scroll"), CONTAINER("Show contents"), FIND("Open search"), DRAFTS("Open drafts"), BACKUP("Save backup"), PTT("Push to talk"), PARTY("Friends"), SAVE_CAMERA("Save view"), LOAD_CAMERA("Load view"), RESET_CAMERA("Reset view"), POTIONS("Toggle particles"), CYCLE_TIER("Cycle mode");
         public final String label;
         Bind(String label) { this.label = label; }
     }
@@ -260,7 +475,8 @@ public final class CairnClient {
             if (module == Module.CROSSHAIR) state.placed = Boolean.parseBoolean(config.getProperty("CROSSHAIR.placed", "false"));
         }
     }
-    String option(String key, String fallback) { return config.getProperty(key, fallback); }
+    public final Map<Setting,List<String>> choices = new EnumMap<Setting,List<String>>(Setting.class);
+    public String option(String key, String fallback) { return config.getProperty(key, fallback); }
     /** Stores a bookkeeping value without counting it as a settings change to sync. */
     void setOptionQuietly(String key, String value) { quiet = true; try { setOption(key, value); } finally { quiet = false; } }
     private boolean quiet;
@@ -295,7 +511,7 @@ public final class CairnClient {
         }
         quiet = true; try { save(); } finally { quiet = false; }
     }
-    void setOption(String key, String value) {
+    public void setOption(String key, String value) {
         if (value == null) config.remove(key); else config.setProperty(key, value);
         if ("hud.font".equals(key)) for (Module module : MODULES) { state(module).clippedSource = null; state(module).measured = null; } // widths change with the font
         save();
@@ -321,7 +537,9 @@ public final class CairnClient {
         savedMinimap = true;
     }
     public void mapSupport(boolean supported) { mapSupport = supported; }
-    boolean available(Module module) { return mapSupport || module != Module.MINIMAP && module != Module.WORLD_MAP; }
+    private boolean modernFeatures = true;
+    public void modernFeatures(boolean supported) { modernFeatures = supported; }
+    boolean available(Module module) { if (!modernFeatures && module.ordinal() >= Module.MOUSE_STROKES.ordinal() && module.ordinal() < Module.FREELOOK.ordinal()) return false; return mapSupport || module != Module.MINIMAP && module != Module.WORLD_MAP; }
     public boolean on(Module module, Setting key) { return setting(module, key) == 1; }
     private long watchStarted, watchElapsed;
     public void timer(boolean reset) {
@@ -678,6 +896,7 @@ public final class CairnClient {
     /** Adapters that read raw key codes call this once; Forge keeps vanilla's own Controls screen instead. */
     public void manageKeys(int menuCode, String menuName, int zoomCode, String zoomName) {
         keysManaged = true;
+        for (Bind b : Bind.values()) defaultBind(b, -1, "Unbound");
         defaultBind(Bind.TIMER, -1, "Unbound"); defaultBind(Bind.TIMER_RESET, -1, "Unbound");
         keyCodes[Bind.MENU.ordinal()] = number("key.MENU", menuCode); keyNames[Bind.MENU.ordinal()] = config.getProperty("key.MENU.name", menuName);
         keyCodes[Bind.ZOOM.ordinal()] = number("key.ZOOM", zoomCode); keyNames[Bind.ZOOM.ordinal()] = config.getProperty("key.ZOOM.name", zoomName);
@@ -825,6 +1044,8 @@ public final class CairnClient {
     }
     private float scale(Module module) { return setting(module, Setting.SCALE) / 100f; }
     private int widgetWidth(Module module) {
+        if (module == Module.PLAYER_MODEL) return Math.round(setting(module, Setting.MODEL_SIZE) * .68f * scale(module));
+        if (module == Module.MOUSE_STROKES) return Math.round(setting(module, Setting.MOUSE_WIDTH) * scale(module));
         if (module == Module.INVENTORY) return Math.round((9 * 18 + 2 * setting(module, Setting.PADDING_X)) * scale(module));
         if (module == Module.CROSSHAIR) return 2 * (Math.round(setting(module, Setting.CROSS_SIZE) * scale(module)) + Math.round(setting(module, Setting.CROSS_GAP) * scale(module))) + Math.max(1, Math.round(setting(module, Setting.CROSS_THICKNESS) * scale(module)));
         if (module == Module.KEYSTROKES) return 3 * Math.round(setting(module, Setting.KEY_SIZE) * scale(module)) + 2 * Math.max(1, Math.round(setting(module, Setting.KEY_GAP) * scale(module)));
@@ -839,6 +1060,8 @@ public final class CairnClient {
     }
     private int iconWidth(Module module, HudRow row) { return row.icon != null && on(module, Setting.SHOW_ICON) ? 20 : 0; }
     private int widgetHeight(Module module) {
+        if (module == Module.PLAYER_MODEL) return Math.round(setting(module, Setting.MODEL_SIZE) * scale(module));
+        if (module == Module.MOUSE_STROKES) return Math.round(setting(module, Setting.MOUSE_HEIGHT) * scale(module));
         if (module == Module.INVENTORY) return Math.round(((setting(module, Setting.INVENTORY_HOTBAR) == 1 ? 4 : 3) * 18 + 2 * setting(module, Setting.PADDING_Y)) * scale(module));
         if (module == Module.CROSSHAIR) return widgetWidth(module);
         if (!state(module).rows.isEmpty()) return state(module).rows.size() * Math.round(rowHeight(module) * scale(module));
@@ -1046,6 +1269,8 @@ public final class CairnClient {
             case ITEM_INFO: return "Diamond · 12s";
             case ITEM_DESPAWN: return "288s left";
             case PACK_DISPLAY: return "Example resource pack";
+            case JUMP_RESET: return "+1 tick";
+            case DAMAGE_INDICATOR: return "Left · 6 m";
             case SYSTEM_RESOURCES: return "2048 MB / 8 threads";
             case SATURATION: return "5.0 sat";
             case UHC_OVERLAY: return "20 HP | 4 abs";
@@ -1070,8 +1295,27 @@ public final class CairnClient {
         x += (width - w) / 2; y += (height - h) / 2;
         renderWidget(canvas, module, x, y, w, h, scale, true);
     }
+    private double mouseX, mouseY;
+    public void movement(double dx, double dy) {
+        double sensitivity = setting(Module.MOUSE_STROKES, Setting.SENSITIVITY) / 1000.0;
+        mouseX = Math.tanh(dx * sensitivity);
+        mouseY = Math.tanh(dy * sensitivity);
+    }
     private void renderWidget(Canvas canvas, Module module, int x, int y, int w, int h, float scale, boolean preview) {
-        if (module == Module.INVENTORY) renderInventory(canvas, x, y, w, h, scale, preview);
+        if (module == Module.MOUSE_STROKES || module == Module.PLAYER_MODEL) {
+            if (on(module, Setting.BACKGROUND)) canvas.rect(x, y, w, h, background(module));
+            if (on(module, Setting.BORDER)) canvas.rect(x, y, Math.min(w, setting(module, Setting.BORDER_SIZE)), h, color(module, Setting.ACCENT_COLOR));
+            if (module == Module.PLAYER_MODEL) canvas.portrait(x, y, w, h);
+            else {
+                int r = Math.max(1, Math.round(2 * scale));
+                int cx = x + w / 2, cy = y + h / 2;
+                int dx = (int) (mouseX * (w / 2 - r)), dy = (int) (mouseY * (h / 2 - r));
+                int ink = color(module, Setting.ACCENT_COLOR);
+                for (int i = 0; i < 10; i++) canvas.rect(cx + dx * i / 10, cy + dy * i / 10, 1, 1, ink);
+                Ui.rounded(canvas, cx + dx - r, cy + dy - r, 2 * r, 2 * r, r, ink);
+            }
+        }
+        else if (module == Module.INVENTORY) renderInventory(canvas, x, y, w, h, scale, preview);
         else if (module == Module.CROSSHAIR) crosshair(canvas, x, y, scale);
         else if (module == Module.KEYSTROKES) keystrokes(canvas, x, y, module, scale);
         else if (!state(module).rows.isEmpty()) renderRows(canvas, module, x, y, w, h, scale);
@@ -1164,6 +1408,7 @@ public final class CairnClient {
         layout(canvas, width, height);
         for (Module module : MODULES) {
             if (!enabled(module) || !module.hud) continue;
+            if (!editing && (module == Module.JUMP_RESET || module == Module.DAMAGE_INDICATOR) && state(module).value.isEmpty()) continue;
             if (!editing && module == Module.ITEM_COUNTER && on(module, Setting.HIDE_ZERO) && state(module).value.isEmpty()) continue;
             int x = x(module, width), y = y(module, height);
             float scale = Math.min(scale(module), Math.min(width / (float) Math.max(1, widgetWidth(module)) * scale(module), height / (float) Math.max(1, widgetHeight(module)) * scale(module)));

@@ -9,6 +9,13 @@ import net.minecraft.resources.Identifier;
 /** Minecraft 26.4 and 26.4.1: textures come from providers and screens read the mouse from the extractor. */
 final class Compat {
     private Compat() { }
+    static String filterConfig(String config) { return config; }
+    static void drawCurrent(GuiGraphicsExtractor g) { Tooltips.draw(g,g.mouseX(),g.mouseY()); }
+    static void portrait(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        var player = Minecraft.getInstance().player;
+        if (player == null) return;
+        net.minecraft.client.gui.screens.social.EntityPortraitWidget.extractEntityInInventoryFollowsMouse(g, x, y, x + w, y + h, h * .43f, .0625f, player);
+    }
     static void register(Identifier id, byte[] png) throws java.io.IOException {
         com.mojang.blaze3d.platform.NativeImage.read(png).close(); // reject broken PNGs before the texture manager sees them
         Minecraft.getInstance().getTextureManager().registerProvider(id, new net.minecraft.client.renderer.texture.Base64TextureProvider2d(java.util.Base64.getEncoder().encodeToString(png)));

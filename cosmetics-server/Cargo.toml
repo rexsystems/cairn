@@ -7,7 +7,7 @@ description = "Self-hosted cosmetics, roles and presence backend for Cairn Clien
 publish = false
 
 [dependencies]
-axum = { version = "0.8", features = ["macros"] }
+axum = { version = "0.8", features = ["macros","ws"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "fs"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", features = ["cors", "limit", "timeout", "set-header", "trace"] }
@@ -26,6 +26,8 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [dev-dependencies]
+tokio-tungstenite = "0.29"
+futures-util = "0.3"
 http-body-util = "0.1"
 tempfile = "3"
 

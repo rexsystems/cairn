@@ -34,6 +34,7 @@ pub struct Session {
     pub started: i64,
     /// A Host-tab server rather than the game itself.
     pub hosting: bool,
+    pub game_presence: Option<std::path::PathBuf>,
 }
 
 impl Session {
@@ -46,6 +47,7 @@ impl Session {
             loader_version: loader_version.filter(|v| !v.is_empty()).map(String::from),
             started: SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0),
             hosting: false,
+            game_presence: None,
         }
     }
 }
@@ -291,7 +293,19 @@ impl Worker {
 
     fn wanted(&self) -> Option<Value> {
         let s = self.sessions.last()?;
-        let texts = PresenceText::new(s, self.options.show_instance_name);
+        let mut texts = PresenceText::new(s, self.options.show_instance_name);
+        if let Some(path) = &s.game_presence {
+            if let Ok(meta) = path.symlink_metadata() {
+                if meta.is_file() && meta.len() <= 2048 {
+                    if let Ok(text) = std::fs::read_to_string(path) {
+                        let value = clean_name(&text);
+                        if !value.is_empty() {
+                            texts.state = truncate(&value, 128);
+                        }
+                    }
+                }
+            }
+        }
         let online = self.online.get(&s.instance_id).copied().unwrap_or(0);
         Some(activity_json(&texts, s.started, self.joins.get(&s.instance_id), online))
     }

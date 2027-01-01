@@ -888,6 +888,32 @@ final class CairnMenu {
         if (module == Module.CULL_LOGS) list.addAll(Arrays.asList(Setting.LOG_DAYS, Setting.MIN_LOGS));
         if (module == Module.AUTOHIDE_HUD) list.add(Setting.AUTOHIDE_INVENTORY);
         if (module == Module.NAMETAGS) list.add(Setting.SHOW_NAMETAGS);
+        if (module == Module.MOUSE_STROKES) list.addAll(Arrays.asList(Setting.MOUSE_WIDTH, Setting.MOUSE_HEIGHT, Setting.SENSITIVITY));
+        if (module == Module.PLAYER_MODEL) list.addAll(Arrays.asList(Setting.MODEL_SIZE));
+        if (module == Module.DAMAGE_INDICATOR) list.addAll(Arrays.asList(Setting.HIT_RANGE, Setting.HIT_TIME));
+        if (module == Module.JUMP_RESET) list.addAll(Arrays.asList(Setting.JUMP_WINDOW, Setting.HIT_TIME, Setting.JUMP_MS));
+        if (module == Module.CAMERA) list.addAll(Arrays.asList(Setting.DISTANCE, Setting.DIST_STEP, Setting.OFFSET_X, Setting.OFFSET_Y, Setting.CAMERA_YAW, Setting.CAMERA_PITCH, Setting.EASING, Setting.EASE_RATE));
+        if (module == Module.ANIMATIONS) list.addAll(Arrays.asList(Setting.NO_BLINK, Setting.NO_EFFECT_PARTICLES, Setting.TILT, Setting.NO_DIRECTION, Setting.SWING, Setting.FLASH, Setting.FLASH_COLOR, Setting.FLASH_POWER, Setting.FLASH_HEALTH, Setting.FLAT_ITEMS));
+        if (module == Module.ITEM_PHYSICS) list.addAll(Arrays.asList(Setting.ROTATION));
+        if (module == Module.CUSTOM_FOG) list.addAll(Arrays.asList(Setting.NO_FOG, Setting.FOG_START, Setting.FOG_END, Setting.FOG_FIXED, Setting.FOG_BLOCKS, Setting.OVERRIDE_FOG, Setting.FOG_COLOR, Setting.WATER, Setting.WATER_DENSITY, Setting.LAVA, Setting.LAVA_DENSITY, Setting.CLEAR_EFFECTS));
+        if (module == Module.TAB_LIST) list.addAll(Arrays.asList(Setting.PING_NUMBER, Setting.STATIC_PING, Setting.PING_COLOR, Setting.NO_HEADER, Setting.NO_FOOTER, Setting.EXTEND, Setting.SELF_FIRST, Setting.NO_HEADS, Setting.HAT, Setting.TAB_TOGGLE, Setting.BG_COLOR, Setting.ROW_COLOR, Setting.OPACITY));
+        if (module == Module.SUBTITLES) list.addAll(Arrays.asList(Setting.CAPTION_COLORS, Setting.CAP_HOSTILE, Setting.CAP_NEUTRAL, Setting.CAP_MUSIC, Setting.CAP_WEATHER, Setting.CAP_PLAYERS, Setting.CAP_AMBIENT, Setting.CAP_BLOCKS, Setting.CAP_VOICE, Setting.CAP_RECORDS));
+        if (module == Module.TOOLTIPS) list.addAll(Arrays.asList(Setting.EQUIPMENT, Setting.EQUIP_SCALE, Setting.RARITY, Setting.TOOL_DAMAGE, Setting.TRIMS, Setting.DYE, Setting.STACK_ICON, Setting.TOOL_SCROLL, Setting.ENCHANT, Setting.ENCHANT_1, Setting.ENCHANT_2, Setting.ENCHANT_3, Setting.ENCHANT_4, Setting.ENCHANT_5));
+        if (module == Module.SHULKER) list.addAll(Arrays.asList(Setting.HOLD_CONTAINER, Setting.BOX_SCALE, Setting.BOX_TINT, Setting.BOX_BG, Setting.BG_COLOR, Setting.BORDER, Setting.ACCENT_COLOR, Setting.BORDER_SIZE, Setting.SLOT_BACKGROUND, Setting.SLOT_COLOR, Setting.SLOT_EDGE, Setting.SLOT_LINE, Setting.SLOT_THICK));
+        if (module == Module.ADVANCEMENTS) list.addAll(Arrays.asList(Setting.DONE_COLOR, Setting.TODO_COLOR, Setting.INFO_WIDTH, Setting.MARGIN_X, Setting.MARGIN_Y));
+        if (module == Module.SEARCH_KEYS) list.addAll(Arrays.asList(Setting.ENTRIES, Setting.HIDE_BOUND));
+        if (module == Module.BACKUPS) list.addAll(Arrays.asList(Setting.HOURS_INTERVAL, Setting.HOURS_KEEP, Setting.ON_LEAVE, Setting.SCHEDULE, Setting.INTERVAL, Setting.CLEAN, Setting.DAYS, Setting.KEEP));
+        if (module == Module.SCREENSHOT) list.addAll(Arrays.asList(Setting.CUSTOM_SHOT, Setting.SHOT_WIDTH, Setting.SHOT_HEIGHT, Setting.SHOT_CHAT, Setting.CAPTURE_DEATH, Setting.NO_DEATH_PREVIEW, Setting.PREVIEW, Setting.DURATION, Setting.ANIMATION, Setting.SHOT_SCALE, Setting.TOP, Setting.LEFT, Setting.MARGIN_X, Setting.MARGIN_Y, Setting.BORDER_SIZE, Setting.ACCENT_COLOR, Setting.JPEG));
+        if (module == Module.DISCORD) list.addAll(Arrays.asList(Setting.VERSION, Setting.DIMENSION, Setting.SERVER_NAME, Setting.WORLD_NAME, Setting.SHOW_BIOME, Setting.RIDING, Setting.GAME_MODE));
+        if (module == Module.HYPIXEL) list.addAll(Arrays.asList(Setting.DEATH_SOUND, Setting.NO_GG, Setting.NO_JOIN, Setting.FRIENDS, Setting.AUTO_GG, Setting.GG_DELAY, Setting.AUTO_TIP, Setting.TIP_INTERVAL, Setting.OOF, Setting.VOLUME));
+        if (module == Module.TIERS) list.addAll(Arrays.asList(Setting.MODE_FILTER, Setting.MODE_INDEX, Setting.TAB_TAG, Setting.NAME_TAG, Setting.HIGHEST, Setting.SHOW_TYPE, Setting.HT1, Setting.LT1, Setting.HT2, Setting.LT2, Setting.HT3, Setting.LT3, Setting.HT4, Setting.LT4, Setting.HT5, Setting.LT5));
+        if (module == Module.COLOR_FILTER) list.addAll(Arrays.asList(Setting.SAT, Setting.BRIGHT, Setting.CONTRAST, Setting.HUE));
+        if (module == Module.MOTION_BLUR) list.addAll(Arrays.asList(Setting.BLUR));
+        if (module == Module.SOUND_FILTERS) list.addAll(Arrays.asList(Setting.REVERB, Setting.SKY_CHECK, Setting.ROOM_RANGE, Setting.VERB_AMOUNT, Setting.BASE_DECAY, Setting.MIN_DECAY, Setting.DENSITY, Setting.DIFFUSION, Setting.GAIN, Setting.GAIN_HF, Setting.HF_RATIO, Setting.REFLECT_BASE, Setting.REFLECT_MULT, Setting.REFLECT_DELAY, Setting.LATE_BASE, Setting.LATE_MULT, Setting.LATE_DELAY, Setting.AIR_HF, Setting.WATER_HF, Setting.LAVA_HF, Setting.WALL_LIMIT, Setting.WALL_STEP, Setting.SOFT_HARDNESS, Setting.HARD_HARDNESS, Setting.SOFT_BLAST, Setting.HARD_BLAST, Setting.LIQUID, Setting.WATER_GAIN, Setting.LAVA_GAIN, Setting.OBSTRUCTION, Setting.WALL_GAIN));
+        if (module == Module.VOICE) list.addAll(Arrays.asList(Setting.INPUT_DEVICE, Setting.OUTPUT_DEVICE, Setting.FRIEND_AUDIO, Setting.VOICE_ACTIVATION, Setting.MAX_VOLUME, Setting.RECEIVE, Setting.MAX_RANGE, Setting.FADE, Setting.MIC_GAIN, Setting.OUTPUT_GAIN, Setting.THRESHOLD, Setting.MIC_TEST));
+        if (module == Module.MOUSE_STROKES || module == Module.PLAYER_MODEL) {
+            list.retainAll(Arrays.asList(Setting.SCALE, Setting.MODEL_SIZE, Setting.MOUSE_WIDTH, Setting.MOUSE_HEIGHT, Setting.SENSITIVITY, Setting.BACKGROUND, Setting.BG_COLOR, Setting.OPACITY, Setting.BORDER, Setting.BORDER_SIZE, Setting.ACCENT_COLOR, Setting.ACCENT_ALPHA));
+        }
         if (client.state(module).shortcut >= 0) list.add(Setting.NOTIFY_TOGGLE);
         return list;
     }
@@ -925,6 +951,27 @@ final class CairnMenu {
         }
         List<Setting> options = options(module);
         int rowHeight = 28, first = y + (compact || side ? 40 : 50 + previewHeight), reserved = compact || side ? 66 : 76 + previewHeight;
+        Bind[] extra = null;
+        if (module == Module.CAMERA) extra = new Bind[] {Bind.DIST_UP, Bind.DIST_DOWN, Bind.DIST_SCROLL};
+        if (module == Module.SHULKER) extra = new Bind[] {Bind.CONTAINER};
+        if (module == Module.SEARCH_KEYS) extra = new Bind[] {Bind.FIND};
+        if (module == Module.AUTO_TEXT) extra = new Bind[] {Bind.DRAFTS};
+        if (module == Module.BACKUPS) extra = new Bind[] {Bind.BACKUP};
+        if (module == Module.VOICE) extra = new Bind[] {Bind.PTT, Bind.PARTY};
+        if (module == Module.ANIMATIONS) extra = new Bind[] {Bind.POTIONS};
+        if (module == Module.TIERS) extra = new Bind[] {Bind.CYCLE_TIER};
+        if (extra != null && client.keysManaged()) {
+            int span = (w + 4) / extra.length;
+            for (int b = 0; b < extra.length; b++) bindButton(canvas, extra[b], x + span * b, first, span - 4, 22);
+            first += rowHeight; reserved += rowHeight;
+        }
+        if (module == Module.CAMERA && client.keysManaged()) {
+            int span=(w+4)/3;
+            bindButton(canvas,Bind.SAVE_CAMERA,x,first,span-4,22);
+            bindButton(canvas,Bind.LOAD_CAMERA,x+span,first,span-4,22);
+            bindButton(canvas,Bind.RESET_CAMERA,x+span*2,first,span-4,22);
+            first+=rowHeight; reserved+=rowHeight;
+        }
         if (module == Module.ZOOM && client.keysManaged()) { bindButton(canvas, Bind.ZOOM, x, first, w, 22); first += rowHeight; reserved += rowHeight; }
         if (module == Module.PERSPECTIVE && client.keysManaged()) { bindButton(canvas, Bind.PERSPECTIVE, x, first, w, 22); first += rowHeight; reserved += rowHeight; }
         if (module == Module.FREELOOK && client.keysManaged()) { bindButton(canvas, Bind.FREELOOK, x, first, w, 22); first += rowHeight; reserved += rowHeight; }
@@ -942,6 +989,15 @@ final class CairnMenu {
             final Setting setting = options.get(i);
             int cy = first + (i - settingsScroll) * rowHeight, value = client.setting(module, setting);
             int sliderWidth = Math.min(180, Math.max(112, w / 2));
+            List<String> choices = client.choices.get(setting);
+            if (choices != null && !choices.isEmpty()) {
+                int index = Math.min(value,choices.size()-1);
+                canvas.text(fit(canvas, setting.label, w-sliderWidth-8),x,cy+7,MUTED);
+                button(canvas,fit(canvas,choices.get(index),sliderWidth-10),x+w-sliderWidth,cy,sliderWidth,23,QUIET,TEXT,()->{
+                    client.setting(module,setting,(index+1)%choices.size()); client.save();
+                });
+                continue;
+            }
             boolean numeric = !setting.color() && !setting.toggle() && setting != Setting.ALIGN && setting != Setting.WEATHER_MODE;
             canvas.text(fit(canvas, setting.label, w - (numeric ? sliderWidth + 8 : 85)), x, cy + 7, MUTED);
             if (setting.color()) {

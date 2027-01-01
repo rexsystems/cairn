@@ -134,7 +134,7 @@ fn exists(conn: &Connection, sql: &str, a: &str, b: &str) -> rusqlite::Result<bo
     Ok(conn.query_row(sql, [a, b], |_| Ok(())).optional()?.is_some())
 }
 
-fn are_friends(conn: &Connection, a: &str, b: &str) -> rusqlite::Result<bool> {
+pub(crate) fn are_friends(conn: &Connection, a: &str, b: &str) -> rusqlite::Result<bool> {
     exists(conn, "SELECT 1 FROM friends WHERE owner = ?1 AND friend = ?2", a, b)
 }
 

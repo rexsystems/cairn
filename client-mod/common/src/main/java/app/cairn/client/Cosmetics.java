@@ -132,7 +132,7 @@ public final class Cosmetics {
     public String server() { return base; }
     public String status() { return status; }
     public boolean signedIn() { return token != null; }
-    String token() { return token; }
+    public String token() { return token; }
     String uuid() { return uuid; }
     /** Another part of the client got a 401; sign in again on the current session. */
     void expired() {

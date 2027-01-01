@@ -102,6 +102,7 @@ public final class SmoothFont {
         private static int[] cells = new int[64 * 6]; // render thread only, reused across frames
         public void rect(int x, int y, int width, int height, int color) { to.rect(x, y, width, height, color); }
         public void image(String texture, int x, int y, int w, int h, float u0, float v0, float u1, float v1) { to.image(texture, x, y, w, h, u0, v0, u1, v1); }
+        public void portrait(int x, int y, int w, int h) { to.portrait(x, y, w, h); }
         public void icon(Object icon, int x, int y, int size) { to.icon(icon, x, y, size); }
         public boolean clip(int x, int y, int w, int h) { return to.clip(x, y, w, h); }
         public void endClip() { to.endClip(); }
