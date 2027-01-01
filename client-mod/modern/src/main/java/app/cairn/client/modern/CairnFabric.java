@@ -11,6 +11,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EquipmentSlot;
+import app.cairn.client.CairnClient.Setting;
 import net.minecraft.world.item.ItemStack;
 import java.util.Locale;
 import app.cairn.client.Cosmetics;
@@ -187,7 +188,9 @@ public final class CairnFabric implements ClientModInitializer {
         client.defaultBind(CairnClient.Bind.PERSPECTIVE, InputConstants.KEY_F6, "F6");
         client.defaultBind(CairnClient.Bind.SNAPLOOK, InputConstants.KEY_G, "G");
         client.defaultBind(CairnClient.Bind.RECONNECT, InputConstants.KEY_R, "R");
-        if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("rexworldmap")) {
+        boolean maps = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("rexworldmap");
+        client.mapSupport(maps);
+        if (maps) {
             mapScreen("Open map", "dev.rexsystems.worldmap.client.screen.WorldMapScreen");
             mapScreen("Waypoints", "dev.rexsystems.worldmap.client.screen.WaypointListScreen");
             mapScreen("Map settings", "dev.rexsystems.worldmap.client.screen.SettingsScreen");
@@ -216,9 +219,19 @@ public final class CairnFabric implements ClientModInitializer {
     public static boolean keyPress(int key, int action) {
         Minecraft mc = Minecraft.getInstance();
         Screen screen = mc.gui.screen();
+        if (client != null && action == 1 && key >= 0 && screen == null && client.enabled(Module.STOPWATCH)) {
+            if (client.keyCode(CairnClient.Bind.TIMER) == key) { client.timer(false); return true; }
+            if (client.keyCode(CairnClient.Bind.TIMER_RESET) == key) { client.timer(true); return true; }
+        }
+        if (client != null && action == 1 && screen == null && client.toggleShortcut(key)) {
+            Module changed = client.lastShortcut();
+            if (client.on(changed, Setting.NOTIFY_TOGGLE))
+                mc.gui.hud.setOverlayMessage(Component.literal(changed.title + (client.enabled(changed) ? " enabled" : " disabled")), false);
+            return true;
+        }
         if (client == null || action != 1 || !client.menuKey(key) || !(screen == null || screen instanceof net.minecraft.client.gui.screens.TitleScreen)) return false;
         mc.gui.setScreen(new Menu());
-        client.openModules();
+        if (screen != null) client.openModules();
         return true;
     }
     public static boolean scroll(double amount) { return client != null && client.zoomScroll(zooming(), amount); }
@@ -237,6 +250,7 @@ public final class CairnFabric implements ClientModInitializer {
         if (client != null && (!Minecraft.getInstance().isWindowActive() || Minecraft.getInstance().gui.screen() != null)) client.releaseButtons();
         if (client == null) return;
         Minecraft mc = Minecraft.getInstance();
+        if (!client.mapActions.isEmpty()) MapBridge.tick(client);
         if (client.cairnTitle() && mc.gui.screen() != null && mc.gui.screen().getClass() == net.minecraft.client.gui.screens.TitleScreen.class) mc.gui.setScreen(new Title());
         mc.options.smoothCamera = client.smoothCamera(zooming(), mc.options.smoothCamera);
         client.clientTick();
@@ -250,6 +264,7 @@ public final class CairnFabric implements ClientModInitializer {
         cameraModes();
         updateOrbit();
         if (mc.player == null) { client.leftWorld(); sprint = false; return; }
+        client.enteredWorld();
         client.life(mc.player.isDeadOrDying(), (int) Math.floor(mc.player.getX()), (int) Math.floor(mc.player.getY()), (int) Math.floor(mc.player.getZ()));
         boolean down = mc.options.keySprint.isDown();
         if (client.enabled(Module.SPRINT) && mc.gui.screen() == null) {
@@ -273,39 +288,55 @@ public final class CairnFabric implements ClientModInitializer {
             String world = mc.getCurrentServer() != null ? mc.getCurrentServer().ip : single != null ? "singleplayer:" + single.getWorldData().getLevelName() : "singleplayer";
             client.position(world, mc.level.dimension().identifier().toString(), mc.player.getX(), mc.player.getY(), mc.player.getZ(), mc.player.getYRot());
         } else client.waypoints.left();
-        if (client.enabled(Module.BLOCK_INDICATOR)) {
+        if (client.showing(Module.BLOCK_INDICATOR)) {
             if (mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
                 var block = mc.level.getBlockState(hit.getBlockPos()).getBlock();
                 client.blockTarget(new ItemStack(block), block.getName().getString());
             } else client.blockTarget(null, null);
         }
-        if (client.enabled(Module.REACH)) {
+        if (client.showing(Module.REACH)) {
             if (mc.hitResult != null && mc.hitResult.getType() != net.minecraft.world.phys.HitResult.Type.MISS)
                 client.reach(mc.player.getEyePosition(1).distanceTo(mc.hitResult.getLocation()));
             else client.reach(-1);
         }
-        if (client.enabled(Module.FPS)) client.value(Module.FPS, mc.getFps() + " FPS");
-        if (client.enabled(Module.COORDINATES)) client.value(Module.COORDINATES, "XYZ " + (int) Math.floor(mc.player.getX()) + " " + (int) Math.floor(mc.player.getY()) + " " + (int) Math.floor(mc.player.getZ()));
+        if (client.showing(Module.FPS)) client.value(Module.FPS, client.fpsLabel(mc.getFps()));
+        if (client.showing(Module.COORDINATES)) {
+            String biome = client.on(Module.COORDINATES, Setting.SHOW_BIOME)
+                ? mc.level.getBiome(mc.player.blockPosition()).unwrapKey().map(k -> k.identifier().getPath().replace('_', ' ')).orElse("Unknown biome") : "";
+            client.value(Module.COORDINATES, client.coordinates(mc.player.getX(), mc.player.getY(), mc.player.getZ(), mc.player.getDirection().toString(), biome));
+        }
+        if (client.showing(Module.ITEM_COUNTER)) {
+            ItemStack held = mc.player.getMainHandItem();
+            int count = 0;
+            if (!held.isEmpty()) for (int i = 0; i < mc.player.getInventory().getContainerSize(); i++) {
+                ItemStack stack = mc.player.getInventory().getItem(i);
+                if (stack.is(held.getItem())) count += stack.getCount();
+            }
+            client.value(Module.ITEM_COUNTER, held.isEmpty() ? (client.on(Module.ITEM_COUNTER, Setting.HIDE_ZERO) ? "" : "Empty hand")
+                    : held.getHoverName().getString() + " x" + count);
+        }
         var info = mc.getConnection() == null ? null : mc.getConnection().getPlayerInfo(mc.player.getUUID());
-        if (client.enabled(Module.PING)) client.value(Module.PING, info == null ? "Local world" : info.getLatency() + " ms");
-        if (client.enabled(Module.SPEED)) client.value(Module.SPEED, Math.round(Math.hypot(mc.player.getX() - mc.player.xo, mc.player.getZ() - mc.player.zo) * 200) / 10.0 + " blocks/s");
-        if (client.enabled(Module.DIRECTION)) client.value(Module.DIRECTION, mc.player.getDirection().toString().toUpperCase(Locale.ROOT));
-        if (client.enabled(Module.BIOME)) client.value(Module.BIOME, mc.level.getBiome(mc.player.blockPosition()).unwrapKey().map(key -> key.identifier().getPath().replace('_', ' ')).orElse("Unknown biome"));
-        if (client.enabled(Module.FOOD)) client.value(Module.FOOD, "Food " + mc.player.getFoodData().getFoodLevel() + " / Sat " + Math.round(mc.player.getFoodData().getSaturationLevel()));
+        if (client.showing(Module.PING)) client.ping(info == null ? -1 : info.getLatency());
+        if (client.showing(Module.SPEED)) client.value(Module.SPEED, Math.round(Math.hypot(mc.player.getX() - mc.player.xo, mc.player.getZ() - mc.player.zo) * 200) / 10.0 + " blocks/s");
+        if (client.showing(Module.DIRECTION)) client.value(Module.DIRECTION, mc.player.getDirection().toString().toUpperCase(Locale.ROOT));
+        if (client.showing(Module.BIOME)) client.value(Module.BIOME, mc.level.getBiome(mc.player.blockPosition()).unwrapKey().map(key -> key.identifier().getPath().replace('_', ' ')).orElse("Unknown biome"));
+        if (client.showing(Module.FOOD)) client.value(Module.FOOD, "Food " + mc.player.getFoodData().getFoodLevel() + " / Sat " + Math.round(mc.player.getFoodData().getSaturationLevel()));
         client.saturation(mc.player.getFoodData().getSaturationLevel());
         client.hearts(mc.player.getHealth(), mc.player.getMaxHealth(), mc.player.getAbsorptionAmount());
         client.armorPoints(mc.player.getArmorValue());
-        if (client.enabled(Module.INVENTORY)) {
+        if (client.showing(Module.INVENTORY)) {
             java.util.List<CairnClient.HudRow> slots = new java.util.ArrayList<CairnClient.HudRow>();
             for (int i = 0; i < 36; i++) { ItemStack item = mc.player.getInventory().getItem(i); slots.add(item.isEmpty() ? null : new CairnClient.HudRow(item.copy(), String.valueOf(item.getCount()))); }
             client.inventory(slots);
         }
         client.attackCooldown(mc.player.getAttackStrengthScale(0));
-        if (client.enabled(Module.WORLD_TIME)) { long time = (mc.level.getOverworldClockTime() + 6000) % 24000; client.value(Module.WORLD_TIME, time / 1000 + ":" + (time % 1000 * 60 / 1000 < 10 ? "0" : "") + time % 1000 * 60 / 1000); }
-        if (client.enabled(Module.SERVER)) client.value(Module.SERVER, mc.getCurrentServer() == null ? "Singleplayer" : mc.getCurrentServer().ip);
-        if (client.enabled(Module.HELD_ITEM)) {
+        if (client.showing(Module.WORLD_TIME)) { long time = (mc.level.getOverworldClockTime() + 6000) % 24000; client.value(Module.WORLD_TIME, time / 1000 + ":" + (time % 1000 * 60 / 1000 < 10 ? "0" : "") + time % 1000 * 60 / 1000); }
+        if (client.showing(Module.SERVER)) client.value(Module.SERVER, mc.getCurrentServer() == null ? "Singleplayer" : mc.getCurrentServer().ip);
+        if (client.showing(Module.HELD_ITEM)) {
             ItemStack item = mc.player.getMainHandItem();
-            client.value(Module.HELD_ITEM, item.isEmpty() ? "Empty hand" : item.getHoverName().getString() + (item.isDamageableItem() ? " " + (item.getMaxDamage() - item.getDamageValue()) : " x" + item.getCount()));
+            String label = item.isEmpty() ? "Empty hand" : item.getHoverName().getString() + (item.isDamageableItem() ? " " + (item.getMaxDamage() - item.getDamageValue()) : " x" + item.getCount());
+            client.value(Module.HELD_ITEM, label);
+            client.rows(Module.HELD_ITEM, item.isEmpty() ? java.util.List.of() : java.util.List.of(new CairnClient.HudRow(item.copy(), label)));
         }
         ItemStack chest = mc.player.getItemBySlot(EquipmentSlot.CHEST);
         client.elytra(chest.isEmpty() || !chest.is(net.minecraft.world.item.Items.ELYTRA) ? -1 : chest.getMaxDamage() - chest.getDamageValue(), mc.player.isFallFlying());
@@ -314,23 +345,25 @@ public final class CairnFabric implements ClientModInitializer {
         client.shield(shield);
         int totems = 0; for (int i = 0; i < mc.player.getInventory().getContainerSize(); i++) { ItemStack stack = mc.player.getInventory().getItem(i); if (stack.is(net.minecraft.world.item.Items.TOTEM_OF_UNDYING)) totems += stack.getCount(); }
         client.totems(totems);
-        if (client.enabled(Module.ARMOR)) {
-        java.util.List<CairnClient.HudRow> rows = new java.util.ArrayList<>();
-        StringBuilder armor = new StringBuilder("Armor");
-        for (EquipmentSlot slot : new EquipmentSlot[] { EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET }) {
-            ItemStack item = mc.player.getItemBySlot(slot);
-            if (!item.isEmpty()) { armor.append(" ").append(item.getMaxDamage() - item.getDamageValue()); rows.add(new CairnClient.HudRow(item.copy(), String.valueOf(item.getMaxDamage() - item.getDamageValue()))); }
+        if (client.showing(Module.ARMOR)) {
+            java.util.List<CairnClient.HudRow> rows = new java.util.ArrayList<>();
+            for (int i = 0; i < EQUIPMENT_SLOTS.length; i++) {
+                if (!client.on(Module.ARMOR, CairnClient.equipmentSlot(i))) continue;
+                ItemStack item = mc.player.getItemBySlot(EQUIPMENT_SLOTS[i]);
+                if (item.isEmpty() || (i >= 4 && client.on(Module.ARMOR, Setting.DAMAGEABLE) && !item.isDamageableItem())) continue;
+                String name = client.on(Module.ARMOR, Setting.ITEM_NAME) ? item.getHoverName().getString() : "";
+                rows.add(client.equipment(item.copy(), name, item.getMaxDamage() - item.getDamageValue(), item.getMaxDamage()));
+            }
+            client.value(Module.ARMOR, rows.isEmpty() ? "No equipment" : "Armor");
+            client.rows(Module.ARMOR, rows);
         }
-        client.value(Module.ARMOR, armor.toString());
-        client.rows(Module.ARMOR, rows);
-        }
-        if (client.enabled(Module.EFFECTS)) {
+        if (client.showing(Module.EFFECTS)) {
         java.util.List<CairnClient.HudRow> rows = new java.util.ArrayList<>();
         StringBuilder effects = new StringBuilder();
         for (var effect : mc.player.getActiveEffects()) {
             if (effects.length() > 0) effects.append(" / ");
             effects.append(Component.translatable(effect.getDescriptionId()).getString()).append(" ").append(effect.getDuration() / 20).append("s");
-            rows.add(new CairnClient.HudRow(CairnClient.effectIcon(effect.getDescriptionId()), Component.translatable(effect.getDescriptionId()).getString() + " " + (effect.getAmplifier() + 1) + " / " + effect.getDuration() / 20 + "s"));
+            rows.add(new CairnClient.HudRow(CairnClient.effectIcon(effect.getDescriptionId()), client.effectLabel(Component.translatable(effect.getDescriptionId()).getString(), effect.getAmplifier() + 1, effect.getDuration() < 0 ? -1 : effect.getDuration() / 20)));
         }
         client.value(Module.EFFECTS, effects.isEmpty() ? "No effects" : effects.toString());
         client.rows(Module.EFFECTS, rows);
@@ -349,6 +382,14 @@ public final class CairnFabric implements ClientModInitializer {
     public static void click(int button) {
         if (client != null && Minecraft.getInstance().gui.screen() == null) client.mouseClick(button, InputConstants.MOUSE_BUTTON_LEFT, InputConstants.MOUSE_BUTTON_RIGHT);
     }
+    private static final EquipmentSlot[] EQUIPMENT_SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND};
+    // Before joining a world, item components may not be bound. Use the
+    // selected resource pack directly for the menu's examples.
+    private static final java.util.Map<String, String> PREVIEW_TEXTURES = java.util.Map.of(
+        "sample/helmet", "item/diamond_helmet", "sample/chest", "item/diamond_chestplate",
+        "sample/legs", "item/diamond_leggings", "sample/boots", "item/diamond_boots",
+        "sample/sword", "item/diamond_sword", "sample/axe", "item/diamond_axe",
+        "sample/block", "block/diamond_block");
     private static CairnClient.Canvas canvas(GuiGraphicsExtractor graphics) {
         return new CairnClient.Canvas() {
             public void rect(int x, int y, int width, int height, int color) { graphics.fill(x, y, x + width, y + height, color); }
@@ -362,6 +403,11 @@ public final class CairnFabric implements ClientModInitializer {
             }
             public int textWidth(String value) { return Minecraft.getInstance().font.width(CairnFabric.text(value)); }
             public void icon(Object icon, int x, int y, int size) {
+                if (icon instanceof String key && PREVIEW_TEXTURES.containsKey(key)) {
+                    Identifier id = Identifier.withDefaultNamespace("textures/" + PREVIEW_TEXTURES.get(key) + ".png");
+                    graphics.blit(id, x, y, x + size, y + size, 0f, 1f, 0f, 1f);
+                    return;
+                }
                 if (!(icon instanceof ItemStack item)) { CairnClient.Canvas.super.icon(icon, x, y, size); return; }
                 graphics.nextStratum(); graphics.pose().pushMatrix(); graphics.pose().translate(x, y).scale(size / 16f, size / 16f);
                 graphics.item(item, 0, 0); graphics.pose().popMatrix(); graphics.nextStratum();
@@ -453,6 +499,7 @@ public final class CairnFabric implements ClientModInitializer {
         @Override public boolean mouseScrolled(double x, double y, double horizontal, double vertical) { client.wheel(vertical < 0 ? 1 : -1); return true; }
         @Override public boolean keyPressed(KeyEvent event) {
             int key = event.key();
+            if (client.bindingModule() && key == InputConstants.KEY_DELETE) { client.clearShortcut(); return true; }
             if (client.binding()) { client.bind(key == InputConstants.KEY_ESCAPE ? -1 : key, InputConstants.getKey(event).getDisplayName().getString()); return true; }
             if (client.menuCloseKey(key, InputConstants.KEY_TAB, InputConstants.KEY_RSHIFT)) { onClose(); return true; }
             if (key == InputConstants.KEY_ESCAPE) { if (!client.escape()) onClose(); return true; }

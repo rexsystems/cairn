@@ -174,9 +174,70 @@ public final class ClientInteractionTest {
         check(client.smoothCamera(true, true) && client.smoothCamera(false, true), "Cinematic zoom keeps an enabled camera");
         check(client.menuKey(82) && !client.menuKey(344), "Menu opens on the bound key");
     }
+    private static void panelRegression(Path parent) throws Exception {
+        Path dir = Files.createTempDirectory(parent, "panels-");
+        CairnClient client = new CairnClient(dir);
+        Canvas canvas = new Canvas(839, 474);
+        client.setOption("ui.mode", "Light");
+        client.enterEditor();
+        canvas.render(client);
+        check(canvas.labels.stream().noneMatch(l -> l.text.contains("Tab: select")), "Editor leaves the lower edge free");
+        canvas.click(client, "Cairn Settings");
+        canvas.click(client, "Cosmetics");
+        canvas.click(client, "Local");
+        canvas.click(client, "Cloud");
+        check(canvas.labels.stream().noneMatch(l -> Arrays.asList("Online", "Local", "Display").contains(l.text)), "Cloud excludes wardrobe tabs");
+        label(canvas, "Sync settings and waypoints");
+        canvas.click(client, "Settings");
+        canvas.click(client, "Custom color");
+        label(canvas, "Appearance");
+        label(canvas, "Hue");
+        Label field = canvas.labels.stream().filter(l -> l.text.equals("#FF8968")).reduce((a,b) -> b).get();
+        client.mouseDown(canvas.width, canvas.height, field.x + 1, field.y + 1);
+        for (char c : "03c2bf".toCharArray()) client.type(c);
+        canvas.render(client);
+        canvas.click(client, "Apply color");
+        check(Ui.accent == 0xff03c2bf && new CairnClient(dir).option("ui.theme", "").equals("#03C2BF"), "Custom accent saved");
+        canvas.click(client, "Custom color");
+        client.mouseDown(canvas.width, canvas.height, 1, 1);
+        canvas.render(client);
+        check(canvas.labels.stream().noneMatch(l -> l.text.equals("Hue")), "Click away closes only the popover");
+        label(canvas, "Appearance");
+        client.toggle(Module.WORLD_MAP);
+        check(!client.enabled(Module.WORLD_MAP) && client.enabled(Module.MINIMAP), "Map toggles are independent");
+        client.toggle(Module.MINIMAP);
+        client.preset(2);
+        CairnClient restored = new CairnClient(dir);
+        check(!restored.enabled(Module.WORLD_MAP) && !restored.enabled(Module.MINIMAP), "Map choices survive reload and presets");
+        client.manageKeys(344, "Right Shift", 67, "C");
+        int side = CairnClient.mouseCode(5, 1, 3, 2);
+        client.listenModule(Module.MINIMAP);
+        check(client.mouseInput(side, true, true) && !client.enabled(Module.MINIMAP), "Shortcut binding does not toggle the minimap");
+        restored = new CairnClient(dir);
+        check(restored.toggleShortcut(side) && restored.enabled(Module.MINIMAP), "Mouse shortcut toggles module after restart");
+        restored.listenModule(Module.MINIMAP);
+        restored.clearShortcut();
+        check(!new CairnClient(dir).toggleShortcut(side), "Cleared shortcut stays unbound");
+        client.mapSupport(false);
+        check(!client.filteredModules().contains(Module.MINIMAP), "Missing map provider hides its switches");
+        client.setting(Module.ARMOR, Setting.PERCENT, 1);
+        check(client.equipment("helmet", "Helmet", 25, 100).label.equals("25%"), "Armor formats percent");
+        client.setting(Module.COORDINATES, Setting.CHUNK, 1);
+        check(client.coordinates(-.1, 32, -16.1, "", "").endsWith("Chunk -1 -2"), "Negative chunk coordinates");
+        client.openModules();
+        client.enterEditor(); canvas.render(client);
+        int[] fps = client.bounds(Module.FPS);
+        client.mouseDown(canvas.width, canvas.height, fps[0] + 1, fps[1] + 1);
+        client.drag(canvas.width, canvas.height, 2, canvas.height);
+        client.mouseUp(); canvas.render(client);
+        fps = client.bounds(Module.FPS);
+        check(fps[1] + fps[3] == canvas.height, "The old footer reserves no space");
+    }
+
     public static void main(String[] args) throws Exception {
         Path directory = Files.createTempDirectory("cairn-interaction-test-");
         try {
+            panelRegression(directory);
             previewsAndOverlay(directory);
             slidersColorsAndCenter(directory);
             hudDimensionsAndBlockTarget(directory);
@@ -372,8 +433,13 @@ public final class ClientInteractionTest {
         check(canvas.drawnIcons.equals(Arrays.<Object>asList("helmet", "chest", "legs", "boots")), "Armor renders helmet first by default");
         client.setting(Module.ARMOR, Setting.ARMOR_INVERT, 1); canvas.drawnIcons.clear(); client.renderHud(canvas, 960, 540);
         check(canvas.drawnIcons.equals(Arrays.<Object>asList("boots", "legs", "chest", "helmet")), "Armor inversion changes the rendered order");
-        client.rows(Module.ARMOR, Collections.<CairnClient.HudRow>emptyList()); canvas.colors.clear(); client.renderPreview(canvas, Module.ARMOR, 0, 0, 300, 180);
-        check(canvas.colors.contains(0xff63d9d1) && client.state(Module.ARMOR).rows.isEmpty(), "Empty armor previews use sample items without mutating live equipment");
+        client.rows(Module.ARMOR, Collections.<CairnClient.HudRow>emptyList()); canvas.drawnIcons.clear(); client.renderPreview(canvas, Module.ARMOR, 0, 0, 300, 180);
+        check(canvas.drawnIcons.equals(Arrays.asList("sample/boots", "sample/legs", "sample/chest", "sample/helmet")) && client.state(Module.ARMOR).rows.isEmpty(), "Empty armor previews use sample items without mutating live equipment");
+        client.leftWorld(); client.enteredWorld(); canvas.drawnIcons.clear();
+        client.renderPreview(canvas, Module.INVENTORY, 0, 0, 300, 180);
+        client.renderPreview(canvas, Module.ARMOR, 0, 0, 300, 180);
+        check(canvas.drawnIcons.isEmpty(), "In-world previews never substitute sample items for empty equipment or inventory");
+        client.leftWorld();
         client.toggle(Module.TPS); client.clientTick();
         check(client.state(Module.TPS).value.equals("Waiting for server ticks"), "TPS never invents a server tick rate from client ticks");
         long now = System.nanoTime(); client.serverTime(100, now - 2_000_000_000L); client.serverTime(120, now); client.clientTick();

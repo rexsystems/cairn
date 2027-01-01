@@ -66,7 +66,7 @@ if (target === 'all' || target === 'modern') {
         if (!entry) throw new Error(`Minecraft ${version} is not in Mojang's version manifest.`);
         const meta = JSON.parse(fs.readFileSync(download(entry.url, path.join(cache, `${version}.json`), entry.sha1)));
         const mc = download(meta.downloads.client.url, path.join(cache, `minecraft-${version}.jar`), meta.downloads.client.sha1);
-        const libs = [loader, mixin];
+        const libs = [loader, mixin, path.join(root, 'modern/bundled/rexworldmap-0.1.0.jar')];
         for (const lib of meta.libraries) {
             if (lib.name.includes('natives-') || !lib.downloads?.artifact) continue;
             const artifact = lib.downloads.artifact;

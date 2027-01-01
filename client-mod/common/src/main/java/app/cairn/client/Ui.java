@@ -42,13 +42,15 @@ final class Ui {
     }
 
     static void theme(String name) {
-        int index = 0;
-        for (int i = 0; i < THEMES.length; i++) if (THEMES[i].equalsIgnoreCase(name)) index = i;
-        accent = ACCENTS[index];
+        accent = accentOf(name);
+        if (name.length() == 7 && name.charAt(0) == '#') {
+            try { accent = 0xff000000 | Integer.parseInt(name.substring(1), 16); }
+            catch (NumberFormatException ignored) { accent = ACCENTS[0]; }
+        }
         int base = CARD | 0xff000000;
         accentSoft = mix(base, accent, light ? .16f : .22f);
         accentDim = mix(base, accent, .55f);
-        accentText = light ? mix(accent, 0xff000000, accent == 0xffe8eaed ? .7f : .25f) : mix(accent, 0xffffffff, .35f);
+        accentText = light ? mix(accent, 0xff000000, lightText(accent) ? .15f : .5f) : mix(accent, 0xffffffff, lightText(accent) ? .65f : .35f);
     }
     static int accentOf(String name) {
         for (int i = 0; i < THEMES.length; i++) if (THEMES[i].equalsIgnoreCase(name)) return ACCENTS[i];

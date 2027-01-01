@@ -76,6 +76,8 @@ final class ModuleIcons {
             case MOB_OVERLAY: return "7e7e5a7e66667e00";
             case LOOT_BEAMS: return "181818183c7e3c18";
             case TITLE_TWEAKER: return "7e42181818181800";
+            case MINIMAP: case WORLD_MAP: return "183c428181423c18";
+            case STOPWATCH: case ITEM_COUNTER: return "183c426252423c00";
             case FREELOOK: return "3c42819981423c18";
             default: throw new IllegalArgumentException("Missing module icon: " + module);
         }
@@ -84,18 +86,18 @@ final class ModuleIcons {
         int symbol;
         switch(module) {
             case FPS: symbol=12; break;
-            case COORDINATES: case DIRECTION: case BIOME: symbol=28; break;
+            case WORLD_MAP: case MINIMAP: case COORDINATES: case DIRECTION: case BIOME: symbol=28; break;
             case PING: case TPS: symbol=14; break;
             case KEYSTROKES: symbol=15; break;
             case CPS: symbol=16; break;
             case SHIELD: case ARMOR: case ARMOR_POINTS: symbol=17; break;
-            case CLOCK: case WORLD_TIME: case SESSION: symbol=19; break;
+            case STOPWATCH: case CLOCK: case WORLD_TIME: case SESSION: symbol=19; break;
             case EFFECTS: case SPRINT: symbol=18; break;
             case CROSSHAIR: case REACH: symbol=13; break;
             case ZOOM: symbol=6; break;
             case SPEED: case COMBO: symbol=22; break;
             case SERVER: symbol=10; break;
-            case BLOCK_INDICATOR: case INVENTORY: case PACK_DISPLAY: symbol=20; break;
+            case ITEM_COUNTER: case BLOCK_INDICATOR: case INVENTORY: case PACK_DISPLAY: symbol=20; break;
             case MEMORY: case SYSTEM_RESOURCES: case HEARTS: symbol=27; break;
             default: symbol=module.category.equals("Visuals")?21:module.category.equals("Controls")?5:24;
         }

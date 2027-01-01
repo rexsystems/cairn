@@ -27,7 +27,9 @@ public final class CairnClient {
     public static final class HudRow {
         public final Object icon;
         public final String label;
-        public HudRow(Object icon, String label) { this.icon = icon; this.label = label; }
+        final int tint;
+        public HudRow(Object icon, String label) { this(icon, label, 0); }
+        HudRow(Object icon, String label, int tint) { this.icon = icon; this.label = label; this.tint = tint; }
     }
     public static String effectIcon(String description) {
         String[] parts = description.split("\\.", 3);
@@ -104,6 +106,10 @@ public final class CairnClient {
         MOB_OVERLAY("Mob overlay", "Show mob health above nearby mobs", "Visuals", false, false),
         LOOT_BEAMS("Loot beams", "Beam markers on nearby item entities", "Visuals", false, false),
         TITLE_TWEAKER("Title tweaker", "Use the Cairn title screen instead of vanilla", "Controls", false, true),
+        WORLD_MAP("World Map", "Open the full-screen world map", "Visuals", false, true),
+        MINIMAP("Minimap", "Show the corner map in game", "Visuals", false, true),
+        ITEM_COUNTER("Item counter", "Count all stacks of the held item", "HUD", true, false),
+        STOPWATCH("Stopwatch", "Start, pause and reset a timer", "HUD", true, false),
         FREELOOK("Freelook", "Hold to orbit the camera without turning your player", "Visuals", false, false);
         public final String title, description, category;
         public final boolean hud, defaultEnabled;
@@ -140,6 +146,23 @@ public final class CairnClient {
         PARTICLE_RATE("Particle percent", 100, 0, 100, 10), UI_SCALE("GUI scale", 2, 1, 4, 1),
         NICK_COVER("Cover name length", 8, 3, 16, 1), COMBO_TIMEOUT("Combo timeout ms", 2000, 500, 5000, 100),
         AUTOHIDE_INVENTORY("Hide in inventories", 1, 0, 1, 1), SHOW_NAMETAGS("Show nametags", 1, 0, 1, 1),
+        SHOW_HELMET("Helmet", 1, 0, 1, 1), SHOW_CHEST("Chestplate", 1, 0, 1, 1),
+        SHOW_LEGS("Leggings", 1, 0, 1, 1), SHOW_BOOTS("Boots", 1, 0, 1, 1),
+        SHOW_MAIN("Main hand", 0, 0, 1, 1), SHOW_OFF("Off hand", 0, 0, 1, 1),
+        DAMAGEABLE("Damageable hands only", 0, 0, 1, 1), ITEM_NAME("Item names", 0, 0, 1, 1),
+        DURABILITY("Show durability", 1, 0, 1, 1), MAX_DAMAGE("Max durability", 1, 0, 1, 1),
+        PERCENT("Durability percent", 0, 0, 1, 1), DYNAMIC("Dynamic color", 0, 0, 1, 1),
+        SHOW_Y("Show Y", 1, 0, 1, 1), COORD_LABEL("Axis labels", 1, 0, 1, 1),
+        DECIMALS("Decimal places", 0, 0, 3, 1), CHUNK("Chunk coordinates", 0, 0, 1, 1),
+        FACING("Facing direction", 0, 0, 1, 1), SHOW_BIOME("Biome", 0, 0, 1, 1),
+        NOTIFY_TOGGLE("Shortcut notification", 1, 0, 1, 1),
+        HIDE_ZERO("Hide when empty", 0, 0, 1, 1),
+        SHOW_ICON("Show icons", 1, 0, 1, 1), ROW_GAP("Row spacing", 0, 0, 12, 1),
+        BORDER_SIZE("Edge thickness", 2, 1, 8, 1), ARROWS("Arrow keys", 0, 0, 1, 1),
+        REVERSE("Reverse order", 0, 0, 1, 1), LABEL("Show units", 1, 0, 1, 1),
+        RIGHT_CPS("Right clicks", 1, 0, 1, 1), MILLI("Milliseconds", 0, 0, 1, 1),
+        HOURS("Show hours", 1, 0, 1, 1), SECONDS("Show seconds", 1, 0, 1, 1),
+        EFFECT_NAME("Effect name", 1, 0, 1, 1), AMPLIFIER("Show amplifier", 1, 0, 1, 1),
         ARMOR_INVERT("Boots first", 0, 0, 1, 1), INVENTORY_HOTBAR("Include hotbar", 1, 0, 1, 1),
         SLOT_BACKGROUND("Slot backgrounds", 1, 0, 1, 1),
         LOG_DAYS("Keep logs for days", 3, 1, 30, 1), MIN_LOGS("Minimum archives to keep", 3, 1, 50, 1);
@@ -150,7 +173,7 @@ public final class CairnClient {
         public boolean toggle() { return !color() && max == 1; }
     }
     /** Keys the adapter lets players rebind from the Cairn menu. */
-    public enum Bind { MENU("Menu key"), ZOOM("Zoom key"), PERSPECTIVE("Perspective"), SNAPLOOK("Snaplook"), RECONNECT("Reconnect"), FREELOOK("Freelook");
+    public enum Bind { MENU("Menu key"), ZOOM("Zoom key"), PERSPECTIVE("Perspective"), SNAPLOOK("Snaplook"), RECONNECT("Reconnect"), FREELOOK("Freelook"), TIMER("Start / pause"), TIMER_RESET("Reset timer");
         public final String label;
         Bind(String label) { this.label = label; }
     }
@@ -160,6 +183,8 @@ public final class CairnClient {
     static final int ACCENT = 0xffc6db82, TEXT = 0xfff1f0e8, MUTED = 0xffb4b8aa;
     static final class State {
         boolean enabled;
+        int shortcut = -1;
+        String shortcutName = "Unbound";
         final int[] settings = new int[SETTINGS.length];
         int x, y, flowX, flowY, contentWidth;
         boolean placed;
@@ -205,6 +230,7 @@ public final class CairnClient {
         if (Files.exists(path)) try (InputStream stream = Files.newInputStream(path)) { config.load(stream); }
         catch (IOException e) { saveError = e.getMessage(); }
         loadStates();
+        savedMinimap = config.containsKey("MINIMAP.enabled");
         cosmetics = new Cosmetics(this);
         config.setProperty("hud.style.version", "2");
         friends = new Friends(this, cosmetics);
@@ -215,6 +241,8 @@ public final class CairnClient {
     private void loadStates() {
         for (Module module : MODULES) {
             State state = new State(); states[module.ordinal()] = state;
+            state.shortcut = number(module.name() + ".shortcut", -1);
+            state.shortcutName = option(module.name() + ".shortcutName", "Unbound");
             state.enabled = Boolean.parseBoolean(config.getProperty(module.name() + ".enabled", String.valueOf(module.defaultEnabled)));
             for (Setting setting : SETTINGS) {
                 int value = number(module.name() + "." + setting.name(), setting.initial);
@@ -260,6 +288,7 @@ public final class CairnClient {
         for (String key : new ArrayList<String>(config.stringPropertyNames())) if (!CloudSync.localKey(key)) config.remove(key);
         for (String key : remote.stringPropertyNames()) if (!CloudSync.localKey(key)) config.setProperty(key, remote.getProperty(key));
         loadStates();
+        savedMinimap = config.containsKey("MINIMAP.enabled");
         for (Bind bind : Bind.values()) {
             String code = config.getProperty("key." + bind.name());
             if (code != null) try { keyCodes[bind.ordinal()] = Integer.parseInt(code); keyNames[bind.ordinal()] = config.getProperty("key." + bind.name() + ".name", keyNames[bind.ordinal()]); } catch (NumberFormatException ignored) { }
@@ -268,7 +297,7 @@ public final class CairnClient {
     }
     void setOption(String key, String value) {
         if (value == null) config.remove(key); else config.setProperty(key, value);
-        if ("hud.font".equals(key)) for (Module module : MODULES) state(module).clippedSource = null; // widths change with the font
+        if ("hud.font".equals(key)) for (Module module : MODULES) { state(module).clippedSource = null; state(module).measured = null; } // widths change with the font
         save();
     }
     // Builds before the flow layout saved these fixed slots for every module, so they mean "never moved".
@@ -285,6 +314,70 @@ public final class CairnClient {
     }
     private int number(String key, int fallback) { try { return Integer.parseInt(config.getProperty(key)); } catch (RuntimeException e) { return fallback; } }
     State state(Module module) { return states[module.ordinal()]; }
+    private boolean mapSupport = true;
+    private boolean savedMinimap;
+    public void initializeMinimap(boolean nativeValue) {
+        if (!savedMinimap) state(Module.MINIMAP).enabled = nativeValue;
+        savedMinimap = true;
+    }
+    public void mapSupport(boolean supported) { mapSupport = supported; }
+    boolean available(Module module) { return mapSupport || module != Module.MINIMAP && module != Module.WORLD_MAP; }
+    public boolean on(Module module, Setting key) { return setting(module, key) == 1; }
+    private long watchStarted, watchElapsed;
+    public void timer(boolean reset) {
+        long now = System.nanoTime();
+        if (reset) { watchStarted = watchElapsed = 0; }
+        else if (watchStarted == 0) watchStarted = now;
+        else { watchElapsed += now - watchStarted; watchStarted = 0; }
+    }
+    private String duration(Module module, long seconds) {
+        boolean hours = on(module, Setting.HOURS);
+        return (hours ? seconds / 3600 + "h " : "") + (hours ? seconds / 60 % 60 : seconds / 60) + "m"
+            + (on(module, Setting.SECONDS) ? " " + seconds % 60 + "s" : "");
+    }
+    private int latency = -1;
+    public void ping(int ms) {
+        latency = ms;
+        value(Module.PING, ms < 0 ? "Local world" : ms + (on(Module.PING, Setting.LABEL) ? " ms" : ""));
+    }
+    public String fpsLabel(int frames) {
+        return !on(Module.FPS, Setting.LABEL) ? String.valueOf(frames) : on(Module.FPS, Setting.REVERSE) ? "FPS " + frames : frames + " FPS";
+    }
+    private String cpsLabel(int l, int r) {
+        String clicks = !on(Module.CPS, Setting.RIGHT_CPS) ? String.valueOf(l)
+                : on(Module.CPS, Setting.REVERSE) ? r + " / " + l : l + " / " + r;
+        return clicks + (on(Module.CPS, Setting.LABEL) ? " CPS" : "");
+    }
+    public String coordinates(double x, double y, double z, String facing, String biome) {
+        Module m = Module.COORDINATES;
+        int decimals = setting(m, Setting.DECIMALS);
+        boolean showY = on(m, Setting.SHOW_Y);
+        String label = on(m, Setting.COORD_LABEL) ? (showY ? "XYZ " : "XZ ") : "";
+        String pos = coordinate(x, decimals) + " " + (showY ? coordinate(y, decimals) + " " : "") + coordinate(z, decimals);
+        if (on(m, Setting.CHUNK)) pos += " · Chunk " + ((int)Math.floor(x) >> 4) + " " + ((int)Math.floor(z) >> 4);
+        if (on(m, Setting.FACING)) pos += " · " + facing;
+        if (on(m, Setting.SHOW_BIOME)) pos += " · " + biome;
+        return label + pos;
+    }
+    private static String coordinate(double v, int digits) {
+        return digits == 0 ? Integer.toString((int)Math.floor(v)) : String.format(Locale.ROOT, "%." + digits + "f", v);
+    }
+    public HudRow equipment(Object icon, String name, int left, int max) {
+        String label = on(Module.ARMOR, Setting.ITEM_NAME) ? name : "";
+        if (max > 0 && on(Module.ARMOR, Setting.DURABILITY)) {
+            if (!label.isEmpty()) label += " ";
+            label += on(Module.ARMOR, Setting.PERCENT) ? Math.round(left * 100f / max) + "%"
+                : left + (on(Module.ARMOR, Setting.MAX_DAMAGE) ? " / " + max : "");
+        }
+        int tint = max > 0 && on(Module.ARMOR, Setting.DYNAMIC) ? Ui.mix(0xffff6363, 0xff62e790, left / (float)max) : 0;
+        return new HudRow(icon, label, tint);
+    }
+    public String effectLabel(String name, int level, int seconds) {
+        String prefix = on(Module.EFFECTS, Setting.EFFECT_NAME) ? name : "";
+        if (on(Module.EFFECTS, Setting.AMPLIFIER) && level > 1) prefix += (prefix.isEmpty() ? "" : " ") + level;
+        return (prefix.isEmpty() ? "" : prefix + " · ") + (seconds < 0 ? "Infinite" : seconds / 60 + ":" + (seconds % 60 < 10 ? "0" : "") + seconds % 60);
+    }
+    public boolean showing(Module module) { return enabled(module) || menu.previewing(module); }
     public boolean enabled(Module module) { return state(module).enabled; }
     public int setting(Module module, Setting setting) { return state(module).settings[setting.ordinal()]; }
     public void setting(Module module, Setting setting, int value) {
@@ -341,9 +434,9 @@ public final class CairnClient {
                 catch (IOException failure) { System.err.println("[Cairn Client] Could not clean archived logs: " + failure.getMessage()); }
             });
         }
-        if (enabled(Module.TPS)) value(Module.TPS, estimatedTps < 0 || now - lastServerPacket > 15_000_000_000L ? "Waiting for server ticks" : String.format(Locale.ROOT, "%.1f TPS", estimatedTps));
-        if (enabled(Module.DEATH_INFO)) value(Module.DEATH_INFO, lastDeath);
-        if (enabled(Module.SYSTEM_RESOURCES)) {
+        if (showing(Module.TPS)) value(Module.TPS, estimatedTps < 0 || now - lastServerPacket > 15_000_000_000L ? "Waiting for server ticks" : String.format(Locale.ROOT, "%.1f TPS", estimatedTps));
+        if (showing(Module.DEATH_INFO)) value(Module.DEATH_INFO, lastDeath);
+        if (showing(Module.SYSTEM_RESOURCES)) {
             Runtime runtime = Runtime.getRuntime();
             value(Module.SYSTEM_RESOURCES, (runtime.totalMemory() - runtime.freeMemory()) / 1048576 + " MB / " + Runtime.getRuntime().availableProcessors() + " threads");
         }
@@ -351,7 +444,7 @@ public final class CairnClient {
             combo = 0; value(Module.COMBO, "0 combo");
         }
         if (enabled(Module.COMBO) && combo == 0) value(Module.COMBO, "0 combo");
-        if (enabled(Module.WAYPOINTS)) { String point = waypoints.hud(); value(Module.WAYPOINTS, point != null ? point : deathWaypoint.isEmpty() ? "No waypoint" : deathWaypoint); }
+        if (showing(Module.WAYPOINTS)) { String point = waypoints.hud(); value(Module.WAYPOINTS, point != null ? point : deathWaypoint.isEmpty() ? "No waypoint" : deathWaypoint); }
         cloud.tick();
     }
     /** Adapters call this every few ticks with where the player is; world is the server address or the save name. */
@@ -386,51 +479,61 @@ public final class CairnClient {
         lastServerPacket = 0; estimatedTps = -1; attackedEntity = -1; wasDead = false;
         waypoints.left();
         inventory = Collections.emptyList();
+        if (inWorld) {
+            for (Module module : MODULES) {
+                state(module).value = "";
+                state(module).rows = Collections.emptyList();
+                state(module).measured = null;
+            }
+            inWorld = false;
+        }
     }
+    private boolean inWorld;
+    public void enteredWorld() { inWorld = true; }
     public boolean hitFlash() { return enabled(Module.HIT_INDICATOR) && System.nanoTime() < hitFlashUntil; }
     public void death(String message, int x, int y, int z) {
         lastDeath = message == null || message.isEmpty() ? "Died at " + x + " " + y + " " + z : message;
         deathWaypoint = "Death " + x + " " + y + " " + z;
         if (!"false".equals(option("waypoints.death", "true"))) waypoints.death(x, y, z);
-        if (enabled(Module.DEATH_INFO)) value(Module.DEATH_INFO, lastDeath);
-        if (enabled(Module.WAYPOINTS)) value(Module.WAYPOINTS, deathWaypoint);
+        if (showing(Module.DEATH_INFO)) value(Module.DEATH_INFO, lastDeath);
+        if (showing(Module.WAYPOINTS)) value(Module.WAYPOINTS, deathWaypoint);
     }
     public void totemPop() { totemPops++; if (enabled(Module.TOTEM)) value(Module.TOTEM, state(Module.TOTEM).value.replaceAll(" · \\d+ pops$", "") + " · " + totemPops + " pops"); }
     public void hearts(float health, float max, float absorption) {
-        if (enabled(Module.HEARTS)) value(Module.HEARTS, String.format(Locale.ROOT, "%.1f / %.1f HP%s", health, max, absorption > 0 ? String.format(Locale.ROOT, " +%.1f abs", absorption) : ""));
-        if (enabled(Module.UHC_OVERLAY)) value(Module.UHC_OVERLAY, String.format(Locale.ROOT, "%.1f HP%s", health, absorption > 0 ? String.format(Locale.ROOT, " | %.1f abs", absorption) : ""));
+        if (showing(Module.HEARTS)) value(Module.HEARTS, String.format(Locale.ROOT, "%.1f / %.1f HP%s", health, max, absorption > 0 ? String.format(Locale.ROOT, " +%.1f abs", absorption) : ""));
+        if (showing(Module.UHC_OVERLAY)) value(Module.UHC_OVERLAY, String.format(Locale.ROOT, "%.1f HP%s", health, absorption > 0 ? String.format(Locale.ROOT, " | %.1f abs", absorption) : ""));
     }
-    public void armorPoints(int points) { if (enabled(Module.ARMOR_POINTS)) value(Module.ARMOR_POINTS, points + " armor"); }
-    public void attackCooldown(float progress) { if (enabled(Module.ATTACK_INDICATOR)) value(Module.ATTACK_INDICATOR, progress >= 1 ? "Ready" : String.format(Locale.ROOT, "%d%%", Math.round(progress * 100))); }
+    public void armorPoints(int points) { if (showing(Module.ARMOR_POINTS)) value(Module.ARMOR_POINTS, points + " armor"); }
+    public void attackCooldown(float progress) { if (showing(Module.ATTACK_INDICATOR)) value(Module.ATTACK_INDICATOR, progress >= 1 ? "Ready" : String.format(Locale.ROOT, "%d%%", Math.round(progress * 100))); }
     public void horse(float health, float max, double jump) {
-        if (enabled(Module.HORSES)) value(Module.HORSES, String.format(Locale.ROOT, "Mount %.1f/%.1f%s", health, max, jump > 0 ? String.format(Locale.ROOT, " · jump %.2f", jump) : ""));
+        if (showing(Module.HORSES)) value(Module.HORSES, String.format(Locale.ROOT, "Mount %.1f/%.1f%s", health, max, jump > 0 ? String.format(Locale.ROOT, " · jump %.2f", jump) : ""));
     }
-    public void clearHorse() { if (enabled(Module.HORSES)) value(Module.HORSES, "Not mounted"); }
+    public void clearHorse() { if (showing(Module.HORSES)) value(Module.HORSES, "Not mounted"); }
     public void bossBar(String name, float progress) {
-        if (!enabled(Module.BOSS_BAR)) return;
+        if (!showing(Module.BOSS_BAR)) return;
         value(Module.BOSS_BAR, name == null || name.isEmpty() ? "No boss bar" : String.format(Locale.ROOT, "%s · %d%%", name, Math.round(Math.max(0, Math.min(1, progress)) * 100)));
     }
-    public void lightLevel(int block, int sky) { if (enabled(Module.LIGHT_LEVEL)) value(Module.LIGHT_LEVEL, "Block " + block + " / Sky " + sky); }
+    public void lightLevel(int block, int sky) { if (showing(Module.LIGHT_LEVEL)) value(Module.LIGHT_LEVEL, "Block " + block + " / Sky " + sky); }
     public void scoreboardLines(List<String> lines) {
-        if (!enabled(Module.SCOREBOARD)) return;
+        if (!showing(Module.SCOREBOARD)) return;
         if (lines == null || lines.isEmpty()) { value(Module.SCOREBOARD, "No sidebar"); rows(Module.SCOREBOARD, Collections.<HudRow>emptyList()); return; }
         List<HudRow> out = new ArrayList<HudRow>();
         for (int i = 0; i < Math.min(16, lines.size()); i++) out.add(new HudRow(null, lines.get(i)));
         rows(Module.SCOREBOARD, out); value(Module.SCOREBOARD, lines.get(0));
     }
-    public void tntFuse(int ticksLeft) { if (enabled(Module.TNT_TIMER)) value(Module.TNT_TIMER, ticksLeft < 0 ? "No TNT" : String.format(Locale.ROOT, "%.2fs", ticksLeft / 20.0)); }
+    public void tntFuse(int ticksLeft) { if (showing(Module.TNT_TIMER)) value(Module.TNT_TIMER, ticksLeft < 0 ? "No TNT" : String.format(Locale.ROOT, "%.2fs", ticksLeft / 20.0)); }
     public void itemEntity(String name, int ageTicks) {
-        if (enabled(Module.ITEM_INFO)) value(Module.ITEM_INFO, name == null ? "No item" : name + " · " + ageTicks / 20 + "s");
-        if (enabled(Module.ITEM_DESPAWN)) value(Module.ITEM_DESPAWN, name == null ? "No item" : Math.max(0, (6000 - ageTicks) / 20) + "s left");
+        if (showing(Module.ITEM_INFO)) value(Module.ITEM_INFO, name == null ? "No item" : name + " · " + ageTicks / 20 + "s");
+        if (showing(Module.ITEM_DESPAWN)) value(Module.ITEM_DESPAWN, name == null ? "No item" : Math.max(0, (6000 - ageTicks) / 20) + "s left");
     }
-    public void packNames(String names) { if (enabled(Module.PACK_DISPLAY)) value(Module.PACK_DISPLAY, names == null || names.isEmpty() ? "Default pack" : names); }
-    public void inventorySlots(int emptyHotbar, int emptyInv) { if (enabled(Module.INVENTORY)) value(Module.INVENTORY, "Hotbar " + emptyHotbar + " free · Inv " + emptyInv + " free"); }
-    public void saturation(float saturation) { if (enabled(Module.SATURATION)) value(Module.SATURATION, String.format(Locale.ROOT, "%.1f sat", saturation)); }
-    public void elytra(int remaining, boolean flying) { if (enabled(Module.ELYTRA)) value(Module.ELYTRA, remaining < 0 ? "No elytra" : (flying ? "Flying · " : "") + remaining + " dur"); }
-    public void shield(int remaining) { if (enabled(Module.SHIELD)) value(Module.SHIELD, remaining < 0 ? "No shield" : remaining + " dur"); }
-    public void totems(int count) { if (enabled(Module.TOTEM)) value(Module.TOTEM, count + " totem" + (count == 1 ? "" : "s") + (totemPops > 0 ? " · " + totemPops + " pops" : "")); }
+    public void packNames(String names) { if (showing(Module.PACK_DISPLAY)) value(Module.PACK_DISPLAY, names == null || names.isEmpty() ? "Default pack" : names); }
+    public void inventorySlots(int emptyHotbar, int emptyInv) { if (showing(Module.INVENTORY)) value(Module.INVENTORY, "Hotbar " + emptyHotbar + " free · Inv " + emptyInv + " free"); }
+    public void saturation(float saturation) { if (showing(Module.SATURATION)) value(Module.SATURATION, String.format(Locale.ROOT, "%.1f sat", saturation)); }
+    public void elytra(int remaining, boolean flying) { if (showing(Module.ELYTRA)) value(Module.ELYTRA, remaining < 0 ? "No elytra" : (flying ? "Flying · " : "") + remaining + " dur"); }
+    public void shield(int remaining) { if (showing(Module.SHIELD)) value(Module.SHIELD, remaining < 0 ? "No shield" : remaining + " dur"); }
+    public void totems(int count) { if (showing(Module.TOTEM)) value(Module.TOTEM, count + " totem" + (count == 1 ? "" : "s") + (totemPops > 0 ? " · " + totemPops + " pops" : "")); }
     public void teamTracker(List<String> teammates) {
-        if (!enabled(Module.TEAM_TRACKER)) return;
+        if (!showing(Module.TEAM_TRACKER)) return;
         if (teammates == null || teammates.isEmpty()) { value(Module.TEAM_TRACKER, "No teammates"); rows(Module.TEAM_TRACKER, Collections.<HudRow>emptyList()); return; }
         List<HudRow> out = new ArrayList<HudRow>();
         for (int i = 0; i < Math.min(8, teammates.size()); i++) out.add(new HudRow(null, teammates.get(i)));
@@ -495,21 +598,32 @@ public final class CairnClient {
         while (!queue.isEmpty() && queue.peekFirst() < oldest) queue.removeFirst();
         return queue.size();
     }
+    private long lastWatchMs = -1;
+    private boolean lastWatchMilli;
     private void counters() {
         long now = System.nanoTime();
+        if (showing(Module.STOPWATCH)) {
+            long ms = (watchElapsed + (watchStarted == 0 ? 0 : now - watchStarted)) / 1_000_000;
+            if (!on(Module.STOPWATCH, Setting.MILLI)) ms -= ms % 1000;
+            if (ms != lastWatchMs || on(Module.STOPWATCH, Setting.MILLI) != lastWatchMilli) {
+                lastWatchMs = ms; lastWatchMilli = on(Module.STOPWATCH, Setting.MILLI);
+                value(Module.STOPWATCH, (ms / 60000) + ":" + (ms / 1000 % 60 < 10 ? "0" : "") + ms / 1000 % 60
+                    + (lastWatchMilli ? "." + Long.toString(1000 + ms % 1000).substring(1) : ""));
+            }
+        }
         if (now >= nextCounters) {
             leftCps = clicks(leftClicks); rightCps = clicks(rightClicks);
             leftCpsLabel = leftCps + " CPS"; rightCpsLabel = rightCps + " CPS";
-            value(Module.CPS, leftCps + " / " + rightCps + " CPS");
+            value(Module.CPS, cpsLabel(leftCps, rightCps));
             nextCounters = now + 100_000_000L;
         }
         if (now >= nextClock) {
             date.setTime(System.currentTimeMillis());
-            if (enabled(Module.CLOCK)) value(Module.CLOCK, clocks[setting(Module.CLOCK, Setting.CLOCK_24H) * 2 + setting(Module.CLOCK, Setting.CLOCK_SECONDS)].format(date));
+            if (showing(Module.CLOCK)) value(Module.CLOCK, clocks[setting(Module.CLOCK, Setting.CLOCK_24H) * 2 + setting(Module.CLOCK, Setting.CLOCK_SECONDS)].format(date));
             long seconds = (now - sessionStart) / 1_000_000_000L;
-            if (enabled(Module.SESSION)) value(Module.SESSION, seconds / 3600 + "h " + seconds / 60 % 60 + "m " + seconds % 60 + "s");
+            if (showing(Module.SESSION)) value(Module.SESSION, duration(Module.SESSION, seconds));
             Runtime runtime = Runtime.getRuntime();
-            if (enabled(Module.MEMORY)) value(Module.MEMORY, (runtime.totalMemory() - runtime.freeMemory()) / 1048576 + " / " + runtime.maxMemory() / 1048576 + " MB");
+            if (showing(Module.MEMORY)) value(Module.MEMORY, (runtime.totalMemory() - runtime.freeMemory()) / 1048576 + " / " + runtime.maxMemory() / 1048576 + " MB");
             nextClock = now + 1_000_000_000L;
         }
     }
@@ -558,12 +672,13 @@ public final class CairnClient {
         else if (!wanted && cinematicActive) { cinematicActive = false; return cinematicPrevious; }
         return cinematicActive || current;
     }
-    public boolean menuKey(int code) { return keysManaged && listening == null && code == keyCode(Bind.MENU); }
+    public boolean menuKey(int code) { return keysManaged && !binding() && code == keyCode(Bind.MENU); }
     public boolean menuCloseKey(int code, int tabCode) { return !typing() && code != tabCode && menuKey(code); }
     public boolean menuCloseKey(int code, int tabCode, int shiftCode) { return code != tabCode && menuKey(code) && (!typing() || code == shiftCode); }
     /** Adapters that read raw key codes call this once; Forge keeps vanilla's own Controls screen instead. */
     public void manageKeys(int menuCode, String menuName, int zoomCode, String zoomName) {
         keysManaged = true;
+        defaultBind(Bind.TIMER, -1, "Unbound"); defaultBind(Bind.TIMER_RESET, -1, "Unbound");
         keyCodes[Bind.MENU.ordinal()] = number("key.MENU", menuCode); keyNames[Bind.MENU.ordinal()] = config.getProperty("key.MENU.name", menuName);
         keyCodes[Bind.ZOOM.ordinal()] = number("key.ZOOM", zoomCode); keyNames[Bind.ZOOM.ordinal()] = config.getProperty("key.ZOOM.name", zoomName);
         keyCodes[Bind.FREELOOK.ordinal()] = number("key.FREELOOK", 342); keyNames[Bind.FREELOOK.ordinal()] = config.getProperty("key.FREELOOK.name", "Left Alt");
@@ -605,11 +720,49 @@ public final class CairnClient {
         if (!menuOpen) heldMouse |= 1 << button;
         return false;
     }
-    public boolean binding() { return listening != null; }
+    private Module waitingModule;
+    public boolean binding() { return listening != null || waitingModule != null; }
+    public boolean bindingModule() { return waitingModule != null; }
+    void listenModule(Module module) { waitingModule = module; listening = null; menu.blur(); }
+    public void clearShortcut() {
+        if (waitingModule != null) {
+            State state = state(waitingModule);
+            state.shortcut = -1;
+            state.shortcutName = "Unbound";
+            waitingModule = null;
+            save();
+        }
+    }
+    private Module lastShortcut;
+    public Module lastShortcut() { return lastShortcut; }
+    public boolean toggleShortcut(int code) {
+        if (code < 0 || binding() || menuKey(code)) return false;
+        for (Module module : MODULES) {
+            if (available(module) && state(module).shortcut == code) {
+                lastShortcut = module;
+                toggle(module);
+                return true;
+            }
+        }
+        return false;
+    }
     Bind listening() { return listening; }
-    void listen(Bind bind) { listening = bind; menu.blur(); }
+    void listen(Bind bind) { waitingModule = null; listening = bind; menu.blur(); }
     /** Assigns the pressed key to the bind waiting for input; a negative code cancels. */
     public void bind(int code, String name) {
+        if (waitingModule != null) {
+            if (code >= 0 && code != keyCode(Bind.MENU)) {
+                for (Module other : MODULES) if (state(other).shortcut == code) {
+                    state(other).shortcut = -1;
+                    state(other).shortcutName = "Unbound";
+                }
+                state(waitingModule).shortcut = code;
+                state(waitingModule).shortcutName = name;
+                save();
+            }
+            waitingModule = null;
+            return;
+        }
         if (listening == null) return;
         if (code >= 0) {
             keyCodes[listening.ordinal()] = code; keyNames[listening.ordinal()] = name == null || name.isEmpty() ? "Key " + code : name;
@@ -625,10 +778,10 @@ public final class CairnClient {
     public void openModules() { editing = false; dragging = null; menu.openModules(); }
     public void openCosmetics() { editing = false; dragging = null; menu.openCosmetics(); }
     public void openFriends() { editing = false; dragging = null; menu.openFriends(); }
-    public void leaveEditor() { menu.mouseUp(); dragging = null; editing = false; menuCloseRequested = false; save(); }
+    public void leaveEditor() { menu.endPreview(); waitingModule = null; listening = null; menu.clearControls(); dragging = null; editing = false; menuCloseRequested = false; save(); }
     public boolean escape() {
-        if (listening != null) { listening = null; return true; }
-        if (editing) { leaveEditor(); return true; }
+        if (binding()) { listening = null; waitingModule = null; return true; }
+        if (editing) { leaveEditor(); return false; }
         return menu.escape();
     }
     public void key(int direction, boolean activate) { menu.key(direction, activate); }
@@ -651,6 +804,7 @@ public final class CairnClient {
     void preset(int preset) {
         for (Module module : MODULES) {
             State state = state(module);
+            if (module == Module.WORLD_MAP || module == Module.MINIMAP) continue;
             state.enabled = preset == 0 ? module == Module.FPS || module == Module.COORDINATES : preset == 1 ? module.defaultEnabled || module == Module.CPS || module == Module.ARMOR || module == Module.DIRECTION : module.defaultEnabled || module == Module.BIOME || module == Module.WORLD_TIME || module == Module.SESSION || module == Module.FOOD;
         }
         save();
@@ -680,11 +834,14 @@ public final class CairnClient {
     // Rounded up to whole steps so a ticking counter does not make the panel wobble every frame.
     static int autoWidth(int textWidth) { return autoWidth(textWidth, 6); }
     private static int autoWidth(int textWidth, int padding) { return Math.min(Setting.WIDTH.max, (Math.max(24, textWidth) + 2 * padding + 5) / 6 * 6); }
-    private int rowHeight(Module module) { return Math.max(setting(module, Setting.HEIGHT), 16 + 2 * setting(module, Setting.PADDING_Y)); }
+    private int rowHeight(Module module) {
+        return Math.max(setting(module, Setting.HEIGHT), 16 + 2 * setting(module, Setting.PADDING_Y)) + setting(module, Setting.ROW_GAP);
+    }
+    private int iconWidth(Module module, HudRow row) { return row.icon != null && on(module, Setting.SHOW_ICON) ? 20 : 0; }
     private int widgetHeight(Module module) {
         if (module == Module.INVENTORY) return Math.round(((setting(module, Setting.INVENTORY_HOTBAR) == 1 ? 4 : 3) * 18 + 2 * setting(module, Setting.PADDING_Y)) * scale(module));
         if (module == Module.CROSSHAIR) return widgetWidth(module);
-        if (!state(module).rows.isEmpty()) return Math.round(state(module).rows.size() * rowHeight(module) * scale(module));
+        if (!state(module).rows.isEmpty()) return state(module).rows.size() * Math.round(rowHeight(module) * scale(module));
         if (module != Module.KEYSTROKES) return Math.round(Math.max(setting(module, Setting.HEIGHT), 8 + 2 * setting(module, Setting.PADDING_Y)) * scale(module));
         int size = Math.round(setting(module, Setting.KEY_SIZE) * scale(module)), gap = Math.max(1, Math.round(setting(module, Setting.KEY_GAP) * scale(module)));
         int height = size * 2 + gap;
@@ -710,6 +867,20 @@ public final class CairnClient {
     /** Widgets the player never moved stack top-left in module order and wrap into columns, so presets never overlap. */
     private long packedSignature;
     private final int[] packedX = new int[MODULES.length], packedY = new int[MODULES.length];
+    private void measureWidget(Canvas canvas, Module module) {
+        State state = state(module);
+        if (!state.rows.isEmpty()) {
+            state.measured = null;
+            state.contentWidth = 0;
+            for (HudRow row : state.rows) state.contentWidth = Math.max(state.contentWidth, canvas.textWidth(row.label) + iconWidth(module, row));
+        } else {
+            String source = state.value.isEmpty() ? module.title : state.value;
+            if (!source.equals(state.measured)) {
+                state.contentWidth = canvas.textWidth(source);
+                state.measured = source;
+            }
+        }
+    }
     private void layout(Canvas canvas, int width, int height) {
         int columnX = MARGIN, cursor = MARGIN, columnWidth = 0;
         List<Module> flowing = new ArrayList<Module>();
@@ -717,14 +888,7 @@ public final class CairnClient {
         for (Module module : MODULES) {
             if (!enabled(module) || !module.hud || module == Module.CROSSHAIR) continue;
             State state = state(module);
-            if (module != Module.KEYSTROKES) {
-                String source = state.value.isEmpty() ? module.title : state.value;
-                if (!source.equals(state.measured)) { state.contentWidth = canvas.textWidth(source); state.measured = source; }
-                if (!state.rows.isEmpty()) {
-                    state.contentWidth = 0;
-                    for (HudRow row : state.rows) state.contentWidth = Math.max(state.contentWidth, canvas.textWidth(row.label) + 20);
-                }
-            }
+            if (module != Module.KEYSTROKES) measureWidget(canvas, module);
             if (state.placed) continue;
             flowing.add(module);
             int w = widgetWidth(module), h = widgetHeight(module);
@@ -779,6 +943,8 @@ public final class CairnClient {
     static Setting alphaSetting(Setting color) { return color == Setting.BG_COLOR || color == Setting.OVERLAY_COLOR ? Setting.OPACITY : color == Setting.TEXT_COLOR ? Setting.TEXT_ALPHA : Setting.ACCENT_ALPHA; }
     private int color(Module module, Setting setting) {
         int rgb = setting(module, setting), alpha = setting(module, alphaSetting(setting));
+        if (module == Module.PING && setting == Setting.TEXT_COLOR && on(module, Setting.DYNAMIC) && latency >= 0)
+            rgb = latency < 80 ? Ui.GOOD : latency < 160 ? Ui.WARN : Ui.BAD;
         if (module == previewModule && setting == previewColor) { rgb = previewRgb; alpha = previewAlpha; }
         return (alpha * 255 / 100 << 24) | (rgb & 0xffffff);
     }
@@ -801,16 +967,17 @@ public final class CairnClient {
         int textColor = pressed ? (color(module, Setting.TEXT_COLOR) & 0xff000000) | (pressedText & 0xffffff) : color(module, Setting.TEXT_COLOR);
         if (label.endsWith(" CPS") && canvas.textWidth(label) * scale > w - 4) label = label.substring(0, label.length() - 4);
         label = fit(canvas, label, (int) ((w - 4) / scale));
-        widgetText(canvas, label, x + Math.max(1, (w - Math.round(canvas.textWidth(label) * scale)) / 2), y + Math.max(0, (h - Math.round(9 * scale)) / 2), textColor, scale, false);
+        widgetText(canvas, label, x + Math.max(1, (w - Math.round(canvas.textWidth(label) * scale)) / 2), y + Math.max(0, (h - Math.round(9 * scale)) / 2), textColor, scale, on(module, Setting.SHADOW));
     }
     private void keystrokes(Canvas canvas, int x, int y, Module module, float scale) {
         int size = Math.round(setting(module, Setting.KEY_SIZE) * scale), gap = Math.max(1, Math.round(setting(module, Setting.KEY_GAP) * scale));
         int total = size * 3 + gap * 2;
-        keyBox(canvas, x + size + gap, y, size, size, forward, "W", module, scale);
+        boolean arrows = on(module, Setting.ARROWS);
+        keyBox(canvas, x + size + gap, y, size, size, forward, arrows ? "↑" : "W", module, scale);
         int row = y + size + gap;
-        keyBox(canvas, x, row, size, size, left, "A", module, scale);
-        keyBox(canvas, x + size + gap, row, size, size, back, "S", module, scale);
-        keyBox(canvas, x + (size + gap) * 2, row, size, size, right, "D", module, scale);
+        keyBox(canvas, x, row, size, size, left, arrows ? "←" : "A", module, scale);
+        keyBox(canvas, x + size + gap, row, size, size, back, arrows ? "↓" : "S", module, scale);
+        keyBox(canvas, x + (size + gap) * 2, row, size, size, right, arrows ? "→" : "D", module, scale);
         row += size + gap;
         if (setting(module, Setting.MOUSE_KEYS) == 1) {
             int h = Math.round((setting(module, Setting.KEY_SIZE) - 4) * scale), half = (total - gap) / 2;
@@ -831,25 +998,35 @@ public final class CairnClient {
     void renderPreview(Canvas canvas, Module module, int x, int y, int width, int height) {
         List<HudRow> original = state(module).rows;
         String originalValue = state(module).value;
-        if (original.isEmpty()) state(module).rows = previewRows(module);
-        if (originalValue.isEmpty()) state(module).value = previewValue(module);
+        if (original.isEmpty() && originalValue.isEmpty() && !inWorld) state(module).rows = previewRows(module);
+        if (!inWorld && originalValue.isEmpty()) state(module).value = previewValue(module);
         try { renderPreviewContent(canvas, module, x, y, width, height); }
         finally { state(module).rows = original; state(module).value = originalValue; }
     }
-    private static List<HudRow> previewRows(Module module) {
-        if (module == Module.ARMOR) return Arrays.asList(new HudRow("sample/helmet", "363 / 363"), new HudRow("sample/chest", "528 / 528"), new HudRow("sample/legs", "495 / 495"), new HudRow("sample/boots", "429 / 429"));
-        if (module == Module.EFFECTS) return Arrays.asList(new HudRow("sample/potion", "Speed II · 1:30"), new HudRow("sample/potion", "Strength · 0:45"));
-        if (module == Module.BLOCK_INDICATOR || module == Module.HELD_ITEM) return Collections.singletonList(new HudRow("sample/block", "Grass Block"));
+    private static final Setting[] EQUIPMENT = {Setting.SHOW_HELMET, Setting.SHOW_CHEST, Setting.SHOW_LEGS, Setting.SHOW_BOOTS, Setting.SHOW_MAIN, Setting.SHOW_OFF};
+    public static Setting equipmentSlot(int index) { return EQUIPMENT[index]; }
+    static List<Setting> equipmentSettings() { return Collections.unmodifiableList(Arrays.asList(EQUIPMENT)); }
+    private List<HudRow> previewRows(Module module) {
+        if (module == Module.ARMOR) {
+            List<HudRow> items = new ArrayList<HudRow>();
+            String[] ids = {"helmet", "chest", "legs", "boots", "sword", "axe"};
+            String[] names = {"Diamond Helmet", "Diamond Chestplate", "Diamond Leggings", "Diamond Boots", "Diamond Sword", "Diamond Axe"};
+            int[] max = {363, 528, 495, 429, 1561, 1561};
+            for (int i = 0; i < ids.length; i++) if (on(module, EQUIPMENT[i])) items.add(equipment("sample/" + ids[i], names[i], max[i], max[i]));
+            return items;
+        }
+        if (module == Module.EFFECTS) return Arrays.asList(new HudRow("effect/minecraft/speed", effectLabel("Speed", 2, 90)), new HudRow("effect/minecraft/strength", effectLabel("Strength", 1, 45)));
+        if (module == Module.BLOCK_INDICATOR || module == Module.HELD_ITEM) return Collections.singletonList(new HudRow("sample/block", "Diamond Block"));
         if (module == Module.SCOREBOARD) return Arrays.asList(new HudRow(null, "Cairn"), new HudRow(null, "Score: 120"), new HudRow(null, "Players: 8"));
         if (module == Module.TEAM_TRACKER) return Arrays.asList(new HudRow(null, "Alex · 12m"), new HudRow(null, "Steve · 24m"));
         return Collections.emptyList();
     }
-    private static String previewValue(Module module) {
+    private String previewValue(Module module) {
         switch (module) {
-            case FPS: return "144 FPS";
-            case COORDINATES: return "XYZ 128 64 -256";
+            case FPS: return fpsLabel(144);
+            case COORDINATES: return coordinates(128, 64, -256, "North", "Plains");
             case PING: return "42 ms";
-            case CPS: return "6 / 4 CPS";
+            case CPS: return cpsLabel(6, 4);
             case SPEED: return "4.3 blocks/s";
             case HEARTS: return "20 / 20 HP";
             case FOOD: return "Food 20 / Sat 5";
@@ -874,7 +1051,9 @@ public final class CairnClient {
             case UHC_OVERLAY: return "20 HP | 4 abs";
             case WAYPOINTS: return "Death 128 64 -256";
             case CLOCK: case WORLD_TIME: return "12:30";
-            case SESSION: return "01:23:45";
+            case SESSION: return duration(module, 5025);
+            case STOPWATCH: return on(module, Setting.MILLI) ? "0:00.000" : "0:00";
+            case ITEM_COUNTER: return "Diamond Block x64";
             case BIOME: return "Plains";
             case SERVER: return "play.example.com";
             case DIRECTION: return "North";
@@ -883,47 +1062,59 @@ public final class CairnClient {
     }
     private void renderPreviewContent(Canvas canvas, Module module, int x, int y, int width, int height) {
         float scale = scale(module);
-        String value = state(module).value.isEmpty() ? module.title : state(module).value;
-        int contentWidth = canvas.textWidth(value);
-        if (!state(module).rows.isEmpty()) { contentWidth = 0; for (HudRow row : state(module).rows) contentWidth = Math.max(contentWidth, canvas.textWidth(row.label) + 20); }
-        int w = module == Module.CROSSHAIR || module == Module.KEYSTROKES || module == Module.INVENTORY ? widgetWidth(module)
-            : Math.round((setting(module, Setting.AUTO_WIDTH) == 1 ? autoWidth(contentWidth, setting(module, Setting.PADDING_X)) : setting(module, Setting.WIDTH)) * scale);
+        measureWidget(canvas, module);
+        int w = widgetWidth(module);
         int h = widgetHeight(module);
         float fit = Math.min(1, Math.min(width / (float) Math.max(1, w), height / (float) Math.max(1, h)));
         scale *= fit; w = Math.round(w * fit); h = Math.round(h * fit);
         x += (width - w) / 2; y += (height - h) / 2;
-        if (module == Module.INVENTORY) renderInventory(canvas, x, y, w, h, scale, true);
+        renderWidget(canvas, module, x, y, w, h, scale, true);
+    }
+    private void renderWidget(Canvas canvas, Module module, int x, int y, int w, int h, float scale, boolean preview) {
+        if (module == Module.INVENTORY) renderInventory(canvas, x, y, w, h, scale, preview);
         else if (module == Module.CROSSHAIR) crosshair(canvas, x, y, scale);
         else if (module == Module.KEYSTROKES) keystrokes(canvas, x, y, module, scale);
         else if (!state(module).rows.isEmpty()) renderRows(canvas, module, x, y, w, h, scale);
         else {
             if (setting(module, Setting.BACKGROUND) == 1) canvas.rect(x, y, w, h, background(module));
-            if (setting(module, Setting.BORDER) == 1) canvas.rect(x, y, Math.min(2, w), h, color(module, Setting.ACCENT_COLOR));
+            if (setting(module, Setting.BORDER) == 1) canvas.rect(x, y, Math.min(setting(module, Setting.BORDER_SIZE), w), h, color(module, Setting.ACCENT_COLOR));
+            State state = state(module);
+            String source = state.value.isEmpty() ? module.title : state.value;
             int padding = setting(module, Setting.PADDING_X);
-            String label = fit(canvas, value, Math.max(0, (int) (w / scale) - 2 * padding));
-            int align = setting(module, Setting.ALIGN);
-            int tx = align == 0 ? Math.round(padding * scale) : align == 1 ? (w - Math.round(canvas.textWidth(label) * scale)) / 2 : w - Math.round((canvas.textWidth(label) + padding) * scale);
-            widgetText(canvas, label, x + Math.max(0, tx), y + Math.max(0, (h - Math.round(8 * scale)) / 2), color(module, Setting.TEXT_COLOR), scale, setting(module, Setting.SHADOW) == 1);
+            int available = (int) (w / scale) - 2 * padding;
+            if (state.clippedWidth != available || !source.equals(state.clippedSource)) {
+                state.clipped = fit(canvas, source, available); state.clippedSource = source; state.clippedWidth = available; state.textWidth = canvas.textWidth(state.clipped);
+            }
+            int textX = setting(module, Setting.ALIGN) == 0 ? x + Math.round(padding * scale) : setting(module, Setting.ALIGN) == 1 ? x + Math.max(0, (w - Math.round(state.textWidth * scale)) / 2) : x + Math.max(0, w - Math.round((state.textWidth + padding) * scale));
+            widgetText(canvas, state.clipped, textX, y + Math.max(0, (h - Math.round(8 * scale)) / 2), color(module, Setting.TEXT_COLOR), scale, setting(module, Setting.SHADOW) == 1);
         }
     }
     private void renderRows(Canvas canvas, Module module, int x, int y, int width, int height, float scale) {
         if (setting(module, Setting.BACKGROUND) == 1) canvas.rect(x, y, width, height, background(module));
-        if (setting(module, Setting.BORDER) == 1) canvas.rect(x, y, Math.min(2, width), height, color(module, Setting.ACCENT_COLOR));
-        int rowHeight = Math.max(1, Math.round(rowHeight(module) * scale)), iconSize = Math.max(1, Math.round(16 * scale));
+        if (setting(module, Setting.BORDER) == 1) canvas.rect(x, y, Math.min(setting(module, Setting.BORDER_SIZE), width), height, color(module, Setting.ACCENT_COLOR));
+        int rowHeight = Math.max(1, height / state(module).rows.size()), iconSize = Math.min(rowHeight, Math.max(1, Math.round(16 * scale)));
         int padding = setting(module, Setting.PADDING_X);
         List<HudRow> rows = state(module).rows;
         for (int i = 0; i < rows.size(); i++) {
             HudRow row = rows.get(module == Module.ARMOR && setting(module, Setting.ARMOR_INVERT) == 1 ? rows.size() - 1 - i : i);
             if (y + rowHeight > viewportHeight || height < rowHeight) break;
-            drawIcon(canvas, row.icon, x + Math.round(padding * scale), y + Math.max(0, (rowHeight - iconSize) / 2), iconSize);
-            String label = fit(canvas, row.label, Math.max(0, (int) (width / scale) - 20 - 2 * padding));
-            widgetText(canvas, label, x + Math.round((padding + 20) * scale), y + Math.max(0, (rowHeight - Math.round(8 * scale)) / 2), color(module, Setting.TEXT_COLOR), scale, setting(module, Setting.SHADOW) == 1);
+            int gutter = iconWidth(module, row);
+            if (gutter > 0) drawIcon(canvas, row.icon, x + Math.round(padding * scale), y + Math.max(0, (rowHeight - iconSize) / 2), iconSize);
+            String label = fit(canvas, row.label, Math.max(0, (int) (width / scale) - gutter - 2 * padding));
+            int ink = color(module, Setting.TEXT_COLOR);
+            if (row.tint != 0) ink = (ink & 0xff000000) | (row.tint & 0xffffff);
+            int tx = Math.round((padding + gutter) * scale);
+            int align = setting(module, Setting.ALIGN);
+            if (align != 0) {
+                int gap = Math.max(0, width - tx - Math.round((padding + canvas.textWidth(label)) * scale));
+                tx += align == 1 ? gap / 2 : gap;
+            }
+            widgetText(canvas, label, x + tx, y + Math.max(0, (rowHeight - Math.round(8 * scale)) / 2), ink, scale, setting(module, Setting.SHADOW) == 1);
             y += rowHeight; height -= rowHeight;
         }
     }
     private void drawIcon(Canvas canvas, Object icon, int x, int y, int size) {
-        if (icon instanceof String && ((String) icon).startsWith("sample/")) ModuleIcons.sample(canvas, ((String) icon).substring(7), x, y, size);
-        else if (icon != null) canvas.icon(icon, x, y, size);
+        if (icon != null) canvas.icon(icon, x, y, size);
     }
     private void renderInventory(Canvas canvas, int x, int y, int w, int h, float scale, boolean preview) {
         Module module = Module.INVENTORY;
@@ -937,7 +1128,7 @@ public final class CairnClient {
             if (setting(module, Setting.SLOT_BACKGROUND) == 1) canvas.rect(sx, sy, size, size, (color(module, Setting.BG_COLOR) & 0xff000000) | 0x30343b);
             int slot = i < 27 ? i + 9 : i - 27;
             HudRow item = inventory.isEmpty() ? null : inventory.get(slot);
-            if (item == null && preview && inventory.isEmpty() && i % 4 == 0) item = new HudRow("sample/block", "64");
+            if (item == null && preview && !inWorld && inventory.isEmpty() && i % 4 == 0) item = new HudRow("sample/block", "64");
             if (item == null || item.icon == null) continue;
             drawIcon(canvas, item.icon, sx, sy, size);
             if (!item.label.isEmpty() && !item.label.equals("1")) {
@@ -973,30 +1164,16 @@ public final class CairnClient {
         layout(canvas, width, height);
         for (Module module : MODULES) {
             if (!enabled(module) || !module.hud) continue;
+            if (!editing && module == Module.ITEM_COUNTER && on(module, Setting.HIDE_ZERO) && state(module).value.isEmpty()) continue;
             int x = x(module, width), y = y(module, height);
             float scale = Math.min(scale(module), Math.min(width / (float) Math.max(1, widgetWidth(module)) * scale(module), height / (float) Math.max(1, widgetHeight(module)) * scale(module)));
             int w = Math.min(width - x, widgetWidth(module)), h = Math.min(height - y, widgetHeight(module));
-            if (module == Module.INVENTORY) renderInventory(canvas, x, y, w, h, scale, false);
-            else if (module == Module.CROSSHAIR) crosshair(canvas, x, y, scale);
-            else if (module == Module.KEYSTROKES) keystrokes(canvas, x, y, module, scale);
-            else if (!state(module).rows.isEmpty()) renderRows(canvas, module, x, y, w, h, scale);
-            else {
-                if (setting(module, Setting.BACKGROUND) == 1) canvas.rect(x, y, w, h, background(module));
-                if (setting(module, Setting.BORDER) == 1) canvas.rect(x, y, Math.min(2, w), h, color(module, Setting.ACCENT_COLOR));
-                State state = state(module);
-                String source = state.value.isEmpty() ? module.title : state.value;
-                int padding = setting(module, Setting.PADDING_X);
-                int available = (int) (w / scale) - 2 * padding;
-                if (state.clippedWidth != available || !source.equals(state.clippedSource)) {
-                    state.clipped = fit(canvas, source, available); state.clippedSource = source; state.clippedWidth = available; state.textWidth = canvas.textWidth(state.clipped);
-                }
-                int textX = setting(module, Setting.ALIGN) == 0 ? x + Math.round(padding * scale) : setting(module, Setting.ALIGN) == 1 ? x + Math.max(0, (w - Math.round(state.textWidth * scale)) / 2) : x + Math.max(0, w - Math.round((state.textWidth + padding) * scale));
-                widgetText(canvas, state.clipped, textX, y + Math.max(0, (h - Math.round(8 * scale)) / 2), color(module, Setting.TEXT_COLOR), scale, setting(module, Setting.SHADOW) == 1);
-            }
-            if (editing && module == selected) {
+            renderWidget(canvas, module, x, y, w, h, scale, false);
+            if (editing && editorTools && module != Module.CROSSHAIR && (module == dragging || (dragging == null && menu.hoverHud(x, y, w, h)))) {
+                int ACCENT = Ui.accent;
                 canvas.rect(x, y, w, 1, ACCENT); canvas.rect(x, y + h - 1, w, 1, ACCENT);
                 canvas.rect(x, y, 1, h, ACCENT); canvas.rect(x + w - 1, y, 1, h, ACCENT);
-                canvas.rect(x + w - 6, y + h - 6, 6, 6, ACCENT);
+                Ui.rounded(canvas, x + w - 6, y + h - 6, 6, 6, 3, ACCENT);
             }
         }
         friends.render(canvas, width, height);
@@ -1005,18 +1182,20 @@ public final class CairnClient {
         viewportWidth = width; viewportHeight = height;
         Canvas hudCanvas = canvas;
         canvas = menuCanvas(canvas);
+        if (!editing && menu.previewing(selected)) counters();
         if (editing) {
+            menu.prepareEditor(mouseX, mouseY);
             renderHud(hudCanvas, width, height);
             if (!editorTools) return;
             if (dragging != null) {
                 int x = x(dragging, width), y = y(dragging, height);
-                canvas.rect(x, 30, 1, Math.max(0, height - 30), 0x554a6042);
-                canvas.rect(0, y, width, 1, 0x554a6042);
+                canvas.rect(x, 0, 1, height, Ui.alpha(Ui.accent, .55f));
+                canvas.rect(0, y, width, 1, Ui.alpha(Ui.accent, .55f));
+                menu.clearControls();
+                return;
             }
-            canvas.rect(0, height - 26, width, 26, 0xf21c211c);
-            canvas.text(fit(canvas, selected.title + " / " + setting(selected, Setting.SCALE) + "% / Tab: select / Arrows: move / +/-: size / Enter: settings", width - 24), 12, height - 17, TEXT);
             menu.editorControls(canvas, width, height, mouseX, mouseY);
-        } else { menu.render(canvas, width, height, mouseX, mouseY); friends.render(canvas, width, height); }
+        } else { menu.render(canvas, smoothHud() ? SmoothFont.wrap(hudCanvas) : hudCanvas, width, height, mouseX, mouseY); friends.render(canvas, width, height); }
     }
     public void editorKey(int dx, int dy, int scale) {
         if (scale != 0) setting(selected, Setting.SCALE, setting(selected, Setting.SCALE) + scale * 10);
@@ -1031,7 +1210,6 @@ public final class CairnClient {
     public void mouseDown(int width, int height, int mouseX, int mouseY) {
         if (!editing) { menu.mouseDown(width, height, mouseX, mouseY); return; }
         if (editorTools && menu.editorClick(mouseX, mouseY)) return;
-        if (editorTools && (mouseY < 30 || mouseY >= height - 26)) return;
         for (int i = MODULES.length - 1; i >= 0; i--) {
             Module module = MODULES[i];
             if (!enabled(module) || !module.hud || module == Module.CROSSHAIR) continue;
@@ -1053,8 +1231,7 @@ public final class CairnClient {
         } else {
             int x = mouseX - dragX, y = mouseY - dragY;
             if (snap) { x = Math.round(x / 4f) * 4; y = Math.round(y / 4f) * 4; }
-            int top = 0, bottom = editorTools ? 26 : 0;
-            place(dragging, clamp(x, 0, Math.max(0, width - widgetWidth(dragging))), clamp(y, top, Math.max(top, height - bottom - widgetHeight(dragging))));
+            place(dragging, clamp(x, 0, Math.max(0, width - widgetWidth(dragging))), clamp(y, 0, Math.max(0, height - widgetHeight(dragging))));
         }
     }
     public void mouseUp() { menu.mouseUp(); if (dragging != null) { dragging = null; save(); } }
@@ -1067,7 +1244,19 @@ public final class CairnClient {
             config.setProperty(module.name() + ".enabled", String.valueOf(state.enabled));
             if (state.placed) { config.setProperty(module.name() + ".x", String.valueOf(state.x)); config.setProperty(module.name() + ".y", String.valueOf(state.y)); }
             else { config.remove(module.name() + ".x"); config.remove(module.name() + ".y"); }
-            for (Setting setting : SETTINGS) config.setProperty(module.name() + "." + setting.name(), String.valueOf(state.settings[setting.ordinal()]));
+            if (state.shortcut >= 0) {
+                config.setProperty(module.name() + ".shortcut", Integer.toString(state.shortcut));
+                config.setProperty(module.name() + ".shortcutName", state.shortcutName);
+            } else {
+                config.remove(module.name() + ".shortcut");
+                config.remove(module.name() + ".shortcutName");
+            }
+            for (Setting setting : SETTINGS) {
+                String key = module.name() + "." + setting.name();
+                int value = state.settings[setting.ordinal()];
+                if (value == setting.initial) config.remove(key);
+                else config.setProperty(key, Integer.toString(value));
+            }
         }
         if (!write) return;
         if (!quiet && cloud != null) cloud.changed();

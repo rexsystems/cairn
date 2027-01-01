@@ -50,6 +50,22 @@ final class CairnMenu {
     private String friendField = "";
     private int friendsScroll;
     private Setting colorSetting;
+    private boolean accentPicker;
+    private int pickerLeft, pickerTop, pickerWidth, pickerHeight;
+    private Canvas previewCanvas;
+    private boolean picking() { return accentPicker || colorSetting != null; }
+    private void dismissPicker() {
+        colorSetting = null; accentPicker = hexFocus = hexSelected = false;
+        colorError = null; focus = -1; colorDrag = 0;
+        controls.clear(); colorControls.clear();
+    }
+    private void pickAccent() {
+        accentPicker = true;
+        draftAlpha = 100;
+        setDraft(Ui.accent);
+        brightnessAxis = false;
+        focus = 0;
+    }
     private String colorError;
     private int listScroll, settingsScroll, cosmeticsScroll, focus = -1, mouseX, listCapacity = 1, listColumns = 1;
     private String cacheKey;
@@ -83,7 +99,7 @@ final class CairnMenu {
     private String waypointField = "";
     boolean typing() { return searchFocus || hexFocus || friendFocus || waypointFocus; }
     String query() { return query; }
-    void focusSearch() { searchFocus = true; hexFocus = friendFocus = waypointFocus = false; details = false; colorSetting = null; }
+    void focusSearch() { if (picking()) return; searchFocus = true; hexFocus = friendFocus = waypointFocus = false; details = false; colorSetting = null; }
     void blur() { mouseUp(); searchFocus = hexFocus = friendFocus = waypointFocus = false; }
     void type(char c) {
         if (waypointFocus) { if (c >= 32 && c != 127 && waypointField.length() < 32) waypointField += c; return; }
@@ -93,7 +109,7 @@ final class CairnMenu {
         }
         if (hexFocus && Character.digit(c, 16) >= 0) {
             if (hexSelected) { hex = ""; hexSelected = false; }
-            if (hex.length() < 8) hex += Character.toUpperCase(c);
+            if (hex.length() < (accentPicker ? 6 : 8)) hex += Character.toUpperCase(c);
             readHex();
             colorError = null;
         }
@@ -109,8 +125,8 @@ final class CairnMenu {
     }
     boolean escape() {
         mouseUp();
+        if (picking()) { dismissPicker(); return true; }
         if (typing()) { blur(); return true; }
-        if (colorSetting != null) { colorSetting = null; return true; }
         if (details) { details = false; settingsScroll = 0; return true; }
         if (!pageName.equals("modules")) { page("modules"); return true; }
         return false;
@@ -122,14 +138,17 @@ final class CairnMenu {
     }
     void openCosmetics() { page("cosmetics"); details = false; colorSetting = null; cosmeticsScroll = 0; blur(); focus = -1; }
     void openFriends() { page("friends"); details = false; colorSetting = null; friendsScroll = 0; blur(); focus = -1; client.friends.wantList(); }
+    boolean previewing(Module module) { return details && pageName.equals("modules") && client.selected() == module; }
+    void endPreview() { details = false; previewCanvas = null; }
     void openSettings(Module module) { client.select(module); details = true; page("modules"); colorSetting = null; settingsScroll = 0; blur(); focus = -1; }
     List<Module> filtered() {
-        String key = query + "|" + category;
+        String key = query + "|" + category + client.available(Module.MINIMAP);
         if (category.equals("Enabled")) for (Module module : MODULES) key += client.enabled(module) ? "1" : "0";
         if (!key.equals(cacheKey)) {
             modules.clear();
             String q = query.toLowerCase(Locale.ROOT).trim();
             for (Module module : MODULES) {
+                if (!client.available(module)) continue;
                 if (!category.equals("All") && !(category.equals("Enabled") ? client.enabled(module) : category.equals(module.category))) continue;
                 if ((module.title + " " + module.description + " " + module.category).toLowerCase(Locale.ROOT).contains(q)) modules.add(module);
             }
@@ -139,7 +158,7 @@ final class CairnMenu {
     }
     void key(int direction, boolean activate) {
         mouseUp();
-        if (colorSetting != null && colorControls.containsKey(focus)) {
+        if (picking() && colorControls.containsKey(focus)) {
             int kind = colorControls.get(focus);
             if (activate && kind == 1) brightnessAxis = !brightnessAxis;
             else if (direction != 0) {
@@ -163,7 +182,7 @@ final class CairnMenu {
             if (hexFocus) { applyColor(); return; }
             if (friendFocus) { addFriend(); return; }
             if (waypointFocus) { client.waypoints.addHere(waypointField); waypointField = ""; waypointFocus = false; return; }
-            if (colorSetting != null && focus < 0) { applyColor(); return; }
+            if (picking() && focus < 0) { applyColor(); return; }
             if (searchFocus) { searchFocus = false; return; }
             if (focus >= 0 && focus < controls.size()) controls.get(focus).action.run();
             else if (!filtered().isEmpty()) client.toggle(client.selected());
@@ -183,7 +202,7 @@ final class CairnMenu {
     void tab() { blur(); if (!controls.isEmpty()) focus = (focus + 1) % controls.size(); }
     void wheel(int amount) {
         mouseUp();
-        if (colorSetting != null) return;
+        if (picking()) return;
         if (cosmetics) { cosmeticsScroll = Math.max(0, cosmeticsScroll + amount); return; }
         if (friends) { friendsScroll = Math.max(0, friendsScroll + amount); return; }
         if (pageName.equals("waypoints")) { waypointsScroll = Math.max(0, waypointsScroll + amount); return; }
@@ -199,6 +218,7 @@ final class CairnMenu {
         mouseUp();
         mouseX = x; lastMouseY = y;
         blur(); focus = -1;
+        if (picking() && !over(pickerLeft, pickerTop, pickerWidth, pickerHeight)) { dismissPicker(); return; }
         for (int i = controls.size() - 1; i >= 0; i--) {
             Control control = controls.get(i);
             if (x >= control.x && x < control.x + control.w && y >= control.y && y < control.y + control.h) {
@@ -260,7 +280,7 @@ final class CairnMenu {
         else Ui.rounded(canvas, x, y, w, h, Math.min(10, h / 2), fill);
         int color = fg == ACCENT ? Ui.accentText : fg == MUTED && hover ? TEXT : bg == PRIMARY ? Ui.onAccent() : fg;
         String text = fit(canvas, label, w - 12);
-        boolean centered = h <= 26 && canvas.textWidth(text) < w - 24 && !label.startsWith("Search") && !label.startsWith(">") && !label.startsWith("#");
+        boolean centered = h <= 32 && canvas.textWidth(text) < w - 24 && !label.startsWith("Search") && !label.startsWith(">") && !label.startsWith("#");
         canvas.text(text, centered ? x + (w - canvas.textWidth(text)) / 2 : x + 6, y + Math.max(0, (h - 8) / 2), color);
         controls.add(new Control(x, y, w, h, action));
         if (focus == index) {
@@ -303,37 +323,76 @@ final class CairnMenu {
         if (focus == index) canvas.rect(x + 3, y + 22, w - 6, 1, Ui.accent);
     }
     void openModules() { page("modules"); details = false; colorSetting = null; blur(); focus = -1; }
+    void prepareEditor(int x, int y) {
+        mouseX = x; lastMouseY = y;
+        animations = !"false".equals(client.option("ui.animations", "true"));
+        palette();
+    }
+    boolean hoverHud(int x, int y, int w, int h) { return over(x, y, w, h); }
+    private void palette() {
+        Ui.look(client.option("ui.mode", "Dark"), client.option("ui.style", "Solid"));
+        Ui.theme(client.option("ui.theme", "Ember"));
+        ACCENT = Ui.accentText; PRIMARY = Ui.accent;
+        TEXT = Ui.TEXT; MUTED = Ui.MUTED; PANEL = Ui.BG; SURFACE = Ui.RAISED; EDGE = Ui.EDGE; SOFT = Ui.accentSoft; QUIET = Ui.RAISED;
+    }
     void editorControls(Canvas canvas, int width, int height, int mx, int my) {
         controls.clear(); colorControls.clear(); mouseX = mx; lastMouseY = my;
-        int w = Math.min(190, width - 24), x = (width - w) / 2, y = Math.max(42, height / 2 - 30);
-        Ui.rounded(canvas,x-10,y-37,w+20,104,11,0xf510121d);
-        Ui.symbol(canvas,25,x+8,y-28,18,Ui.accent);
-        canvas.textScaled("HUD editor",x+32,y-25,Ui.TEXT,1.28f,false);
-        button(canvas, "Cairn Settings", x, y, w, 26, PRIMARY, TEXT, () -> client.openModules());
-        int half = (w - 6) / 2;
-        button(canvas, "Cosmetics", x, y + 32, half, 24, SURFACE, TEXT, () -> client.openCosmetics());
-        button(canvas, "Friends", x + half + 6, y + 32, half, 24, SURFACE, TEXT, () -> client.openFriends());
+        editorPanel(canvas, width, height);
         for (final Module module : MODULES) {
-            if (!module.hud || !client.enabled(module)) continue;
+            if (!module.hud || !client.enabled(module) || module == Module.CROSSHAIR) continue;
             int[] b = client.bounds(module);
-            int bx = clamp(b[0] + b[2] + 2, 0, width - 26), by = clamp(b[1], 0, height - 38);
-            rounded(canvas, bx, by, 12, 12, 2, SURFACE); gear(canvas, bx + 1, by, MUTED);
-            controls.add(new Control(bx, by, 12, 12, () -> { client.select(module); client.editorSettings(); }));
-            button(canvas, "-", bx + 14, by, 12, 12, SURFACE, ACCENT, () -> client.toggle(module));
+            int bx = b[0] + b[2] + 3;
+            if (bx + 40 > width) bx = Math.max(0, b[0] - 43);
+            int by = clamp(b[1], 0, height - 18);
+            if (!over(b[0], b[1], b[2], b[3]) && !over(bx - 3, by, 46, 18)) continue;
+            Ui.rounded(canvas, bx, by, 40, 18, 8, Ui.BG | 0xff000000);
+            Ui.symbol(canvas, 5, bx + 3, by + 2, 14, over(bx, by, 20, 18) ? ACCENT : TEXT);
+            Ui.symbol(canvas, 7, bx + 23, by + 2, 14, over(bx + 20, by, 20, 18) ? Ui.BAD : MUTED);
+            controls.add(new Control(bx, by, 20, 18, () -> { client.select(module); client.editorSettings(); }));
+            controls.add(new Control(bx + 20, by, 20, 18, () -> client.toggle(module)));
+            break;
         }
+    }
+    private void editorPanel(Canvas canvas, int width, int height) {
+        int w = Math.min(208, width - 32), x = (width - w) / 2, y = height / 2 - 54;
+        Ui.rounded(canvas, x - 10, y - 8, w + 20, 120, 15, Ui.BG | 0xf0000000);
+        Ui.symbol(canvas, 25, x + 5, y + 2, 22, Ui.accent);
+        canvas.textScaled("HUD editor", x + 34, y + 7, TEXT, Ui.typeSize(canvas, 1.5f), false);
+        closeButton(canvas, x + w - 24, y);
+        button(canvas, "Cairn Settings", x, y + 34, w, 31, PRIMARY, TEXT, client::openModules);
+        Ui.symbol(canvas, 5, x + 12, y + 42, 16, Ui.onAccent());
+        Ui.symbol(canvas, 8, x + w - 26, y + 42, 16, Ui.onAccent());
+        int half = (w - 6) / 2;
+        button(canvas, "Cosmetics", x, y + 72, half, 28, SURFACE, TEXT, client::openCosmetics);
+        button(canvas, "Friends", x + half + 6, y + 72, half, 28, SURFACE, TEXT, client::openFriends);
     }
     boolean editorClick(int x, int y) {
         for (Control control : controls) if (x >= control.x && x < control.x + control.w && y >= control.y && y < control.y + control.h) { control.action.run(); return true; }
         return false;
     }
-    void clearControls() { mouseUp(); controls.clear(); }
+    void clearControls() { mouseUp(); dismissPicker(); }
     private int lastMouseY;
-    void render(Canvas canvas, int width, int height, int mx, int my) {
+    void render(Canvas canvas, Canvas hud, int width, int height, int mx, int my) {
+        previewCanvas = hud;
+        boolean modal = picking();
+        int oldFocus = focus;
+        if (modal) focus = -1;
+        renderPage(canvas, width, height, modal ? -1 : mx, modal ? -1 : my);
+        if (!modal) { previewCanvas = null; return; }
+        focus = oldFocus;
         controls.clear(); colorControls.clear(); mouseX = mx; lastMouseY = my;
-        Ui.look(client.option("ui.mode", "Dark"), client.option("ui.style", "Solid"));
-        Ui.theme(client.option("ui.theme", "Ember"));
-        ACCENT = Ui.accentText; PRIMARY = Ui.accent;
-        TEXT = Ui.TEXT; MUTED = Ui.MUTED; PANEL = Ui.BG; SURFACE = Ui.RAISED; EDGE = Ui.EDGE; SOFT = Ui.accentSoft; QUIET = Ui.RAISED;
+        int w = !accentPicker && width >= 600 ? 504 : 256;
+        int h = Math.min(height - 40, accentPicker ? 238 : 258);
+        int x = (width - w) / 2, y = (height - h) / 2;
+        canvas.rect(0, 0, width, height, 0x90060912);
+        Ui.rounded(canvas, x - 13, y - 12, w + 26, h + 24, 14, Ui.BG | 0xff000000);
+        colorPicker(canvas, x, y, w, h);
+        previewCanvas = null;
+        pickerLeft = x - 13; pickerTop = y - 12; pickerWidth = w + 26; pickerHeight = h + 24;
+    }
+    private void renderPage(Canvas canvas, int width, int height, int mx, int my) {
+        controls.clear(); colorControls.clear(); mouseX = mx; lastMouseY = my;
+        palette();
         long now = System.nanoTime();
         if (now - lastFrame > 1_000_000_000L) { openedAt = now; navY = -1; motion.clear(); }
         frameSeconds = lastFrame == 0 ? 1 / 60f : Math.min(.1f, (now - lastFrame) / 1e9f);
@@ -353,7 +412,7 @@ final class CairnMenu {
         if (rail) sidebar(canvas, x, top, side, h);
         int cx = x + side + 14, cw = w - side - 28;
         int headerY = top + (rail ? 15 : 12);
-        String view = pageName + (details ? ":" + client.selected().name() : "") + (colorSetting != null ? ":color" : "");
+        String view = pageName + (details ? ":" + client.selected().name() : "");
         if (!view.equals(lastView)) { if (lastView != null) viewChangedAt = now; lastView = view; }
         float shown = animations ? Ui.ease((now - viewChangedAt) / 145e6f) : 1;
         Canvas full = canvas;
@@ -377,7 +436,6 @@ final class CairnMenu {
         int pageTop = headerY + (rail ? 36 : 36 + navRows * 21);
         if (!rail) full.rect(cx, pageTop - 6, cw, 1, Ui.EDGE);
         int pageH = bottom - 12 - pageTop;
-        if (colorSetting != null) { colorPicker(canvas, cx, pageTop, cw, pageH); return; }
         if (pageName.equals("cosmetics")) { cosmeticsPage(canvas, cx, pageTop, cw, pageH); return; }
         if (pageName.equals("friends")) { friendsPage(canvas, cx, pageTop, cw, pageH); return; }
         if (pageName.equals("waypoints")) { waypointsPage(canvas, cx, pageTop, cw, pageH); return; }
@@ -385,6 +443,14 @@ final class CairnMenu {
         if (pageName.equals("prefs")) { prefsPage(canvas, cx, pageTop, cw, pageH); return; }
         if (details) {
             button(canvas, "Back to modules", cx, pageTop, 116, 20, SURFACE, ACCENT, () -> { details = false; settingsScroll = 0; });
+            if (client.keysManaged()) {
+                Module target = client.selected();
+                boolean capture = client.bindingModule();
+                String key = capture ? "Key / click · Del clears" : "Toggle: " + client.state(target).shortcutName;
+                int bw = Math.min(196, cw - 122);
+                button(canvas, key, cx + cw - bw, pageTop, bw, 20, capture ? SOFT : SURFACE, capture ? ACCENT : TEXT,
+                        () -> client.listenModule(target));
+            }
             settings(canvas, cx, pageTop + 26, cw, pageH - 26);
             return;
         }
@@ -431,8 +497,8 @@ final class CairnMenu {
     private String subtitle() {
         if (pageName.equals("modules")) {
             if (details) return client.selected().description;
-            int enabled = 0; for (Module module : MODULES) if (client.enabled(module)) enabled++;
-            return enabled + " of " + MODULES.length + " modules on";
+            int enabled = 0, total = 0; for (Module module : MODULES) if (client.available(module)) { total++; if (client.enabled(module)) enabled++; }
+            return enabled + " of " + total + " modules on";
         }
         if (pageName.equals("cosmetics")) return "Wardrobe and visibility";
         if (pageName.equals("friends")) return client.friends.incoming().isEmpty() ? "Play together and see who is online" : client.friends.incoming().size() + " friend requests waiting";
@@ -769,16 +835,6 @@ final class CairnMenu {
             Ui.rounded(canvas, x + w + 4, y + position, 3, barHeight, 1, Ui.accentDim);
         }
     }
-    private void gear(Canvas canvas, int x, int y, int color) {
-        canvas.rect(x + 3, y, 4, 12, color);
-        canvas.rect(x, y + 4, 10, 4, color);
-        canvas.rect(x + 1, y + 2, 8, 8, color);
-        canvas.rect(x + 3, y + 4, 4, 4, Ui.CARD);
-    }
-    private void preview(Canvas canvas, Module module, int x, int y, int w, int h) {
-        int size = Math.max(8, Math.min(36, Math.min(w, h) - 4));
-        ModuleIcons.draw(canvas, module, x + (w - size) / 2, y + (h - size) / 2, size, client.enabled(module) ? TEXT : Ui.MUTED);
-    }
     private void ring(Canvas canvas, int cx, int cy, int radius, int color) {
         for (int row = -radius; row <= radius; row++) {
             int outer = (int) Math.sqrt(radius * radius - row * row);
@@ -798,10 +854,24 @@ final class CairnMenu {
         List<Setting> list = new ArrayList<Setting>();
         if (module == Module.CROSSHAIR) { list.addAll(Arrays.asList(Setting.SCALE, Setting.ACCENT_COLOR, Setting.CROSS_SIZE, Setting.CROSS_GAP, Setting.CROSS_THICKNESS, Setting.CROSS_DOT, Setting.CROSS_HIDE_VANILLA)); return list; }
         if (module == Module.INVENTORY) { list.addAll(Arrays.asList(Setting.SCALE, Setting.INVENTORY_HOTBAR, Setting.SLOT_BACKGROUND, Setting.BG_COLOR, Setting.OPACITY, Setting.BACKGROUND, Setting.TEXT_COLOR, Setting.TEXT_ALPHA, Setting.PADDING_X, Setting.PADDING_Y)); return list; }
-        if (module == Module.ARMOR) list.add(Setting.ARMOR_INVERT);
         if (module.hud) list.addAll(Arrays.asList(Setting.SCALE, Setting.TEXT_COLOR, Setting.BG_COLOR, Setting.ACCENT_COLOR));
-        if (module == Module.KEYSTROKES) list.addAll(Arrays.asList(Setting.KEY_SIZE, Setting.KEY_GAP, Setting.MOUSE_KEYS, Setting.SPACE_KEY, Setting.KEY_CPS, Setting.OPACITY));
-        else if (module.hud) list.addAll(Arrays.asList(Setting.AUTO_WIDTH, Setting.WIDTH, Setting.HEIGHT, Setting.PADDING_X, Setting.PADDING_Y, Setting.OPACITY, Setting.TEXT_ALPHA, Setting.ACCENT_ALPHA, Setting.BACKGROUND, Setting.BORDER, Setting.SHADOW, Setting.ALIGN));
+        if (module == Module.ARMOR) {
+            list.addAll(Arrays.asList(Setting.ARMOR_INVERT, Setting.DURABILITY, Setting.MAX_DAMAGE, Setting.PERCENT, Setting.DYNAMIC, Setting.ITEM_NAME));
+            list.addAll(CairnClient.equipmentSettings());
+            list.add(Setting.DAMAGEABLE);
+        }
+        if (module == Module.ARMOR || module == Module.EFFECTS || module == Module.HELD_ITEM || module == Module.BLOCK_INDICATOR)
+            list.addAll(Arrays.asList(Setting.SHOW_ICON, Setting.ROW_GAP));
+        if (module == Module.PING) list.addAll(Arrays.asList(Setting.DYNAMIC, Setting.LABEL));
+        if (module == Module.ITEM_COUNTER) list.add(Setting.HIDE_ZERO);
+        if (module == Module.FPS) list.addAll(Arrays.asList(Setting.LABEL, Setting.REVERSE));
+        if (module == Module.CPS) list.addAll(Arrays.asList(Setting.RIGHT_CPS, Setting.LABEL, Setting.REVERSE));
+        if (module == Module.COORDINATES) list.addAll(Arrays.asList(Setting.COORD_LABEL, Setting.SHOW_Y, Setting.DECIMALS, Setting.CHUNK, Setting.FACING, Setting.SHOW_BIOME));
+        if (module == Module.EFFECTS) list.addAll(Arrays.asList(Setting.EFFECT_NAME, Setting.AMPLIFIER));
+        if (module == Module.STOPWATCH) list.add(Setting.MILLI);
+        if (module == Module.SESSION) list.addAll(Arrays.asList(Setting.HOURS, Setting.SECONDS));
+        if (module == Module.KEYSTROKES) list.addAll(Arrays.asList(Setting.KEY_SIZE, Setting.KEY_GAP, Setting.MOUSE_KEYS, Setting.SPACE_KEY, Setting.KEY_CPS, Setting.ARROWS, Setting.SHADOW, Setting.OPACITY));
+        else if (module.hud) list.addAll(Arrays.asList(Setting.AUTO_WIDTH, Setting.WIDTH, Setting.HEIGHT, Setting.PADDING_X, Setting.PADDING_Y, Setting.OPACITY, Setting.TEXT_ALPHA, Setting.ACCENT_ALPHA, Setting.BACKGROUND, Setting.BORDER, Setting.BORDER_SIZE, Setting.SHADOW, Setting.ALIGN));
         if (module == Module.CLOCK) list.addAll(Arrays.asList(Setting.CLOCK_SECONDS, Setting.CLOCK_24H));
         if (module == Module.ZOOM) list.addAll(Arrays.asList(Setting.ZOOM_FACTOR, Setting.ZOOM_TOGGLE, Setting.SMOOTH_ZOOM, Setting.ZOOM_SPEED, Setting.SCROLL_ZOOM, Setting.ZOOM_STEP, Setting.ZOOM_MAX, Setting.ZOOM_KEEP_SCROLL, Setting.ZOOM_CINEMATIC, Setting.ZOOM_VIGNETTE, Setting.ZOOM_HIDE_HUD));
         if (module == Module.SPRINT) list.addAll(Arrays.asList(Setting.SPRINT_AUTO, Setting.SPRINT_RESET));
@@ -818,15 +888,16 @@ final class CairnMenu {
         if (module == Module.CULL_LOGS) list.addAll(Arrays.asList(Setting.LOG_DAYS, Setting.MIN_LOGS));
         if (module == Module.AUTOHIDE_HUD) list.add(Setting.AUTOHIDE_INVENTORY);
         if (module == Module.NAMETAGS) list.add(Setting.SHOW_NAMETAGS);
-        if (module == Module.PERSPECTIVE || module == Module.SNAPLOOK || module == Module.RECONNECT) { /* keybinds via Binds page */ }
+        if (client.state(module).shortcut >= 0) list.add(Setting.NOTIFY_TOGGLE);
         return list;
     }
     private void settings(Canvas canvas, int x, int y, int w, int height) {
         Module module = client.selected();
-        boolean compact = height < 180;
-        boolean side = !compact && w >= 500;
+        boolean hasPreview = module.hud || module == Module.ZOOM;
+        boolean compact = height < 180 || !hasPreview;
+        boolean side = !compact && w >= 400;
         int fullWidth = w;
-        if (side) w -= Math.max(196, w / 3) + 16;
+        if (side) w -= Math.max(140, w / 3) + 16;
         canvas.text(fit(canvas, module.title + " settings", compact ? w - 80 : w), x, y + 2, TEXT);
         button(canvas, client.enabled(module) ? "Enabled" : "Disabled", x, y + 18, w, 22, QUIET, client.enabled(module) ? ACCENT : MUTED, () -> client.toggle(module));
         int previewHeight = compact || side ? 0 : height >= 240 ? 88 : 44;
@@ -842,8 +913,16 @@ final class CairnMenu {
             rounded(canvas, x, y + 44, w, previewHeight, 3, Ui.INPUT);
             canvas.text("Preview", x + 8, y + 50, MUTED);
         }
-        if (module.hud) client.renderPreview(canvas, module, px, py, pw, ph);
-        else preview(canvas, module, px, py, pw, ph);
+        if (module.hud) client.renderPreview(previewCanvas, module, px, py, pw, ph);
+        else if (module == Module.ZOOM && !side) {
+            float inset = (1 - 1f / client.setting(module, Setting.ZOOM_FACTOR)) / 2;
+            canvas.image("preview/world", px, py, pw, ph, inset, inset, 1 - inset, 1 - inset);
+        }
+        if (module == Module.WORLD_MAP || module == Module.MINIMAP) {
+            Runnable settings = client.mapActions.get("Map settings");
+            if (settings != null) button(canvas, "Map settings", x, y + 46, w, 22, SURFACE, TEXT, settings);
+            return;
+        }
         List<Setting> options = options(module);
         int rowHeight = 28, first = y + (compact || side ? 40 : 50 + previewHeight), reserved = compact || side ? 66 : 76 + previewHeight;
         if (module == Module.ZOOM && client.keysManaged()) { bindButton(canvas, Bind.ZOOM, x, first, w, 22); first += rowHeight; reserved += rowHeight; }
@@ -851,6 +930,12 @@ final class CairnMenu {
         if (module == Module.FREELOOK && client.keysManaged()) { bindButton(canvas, Bind.FREELOOK, x, first, w, 22); first += rowHeight; reserved += rowHeight; }
         if (module == Module.SNAPLOOK && client.keysManaged()) { bindButton(canvas, Bind.SNAPLOOK, x, first, w, 22); first += rowHeight; reserved += rowHeight; }
         if (module == Module.RECONNECT && client.keysManaged()) { bindButton(canvas, Bind.RECONNECT, x, first, w, 22); first += rowHeight; reserved += rowHeight; }
+        if (module == Module.STOPWATCH && client.keysManaged()) {
+            int half = (w - 4) / 2;
+            bindButton(canvas, Bind.TIMER, x, first, half, 22);
+            bindButton(canvas, Bind.TIMER_RESET, x + half + 4, first, half, 22);
+            first += rowHeight; reserved += rowHeight;
+        }
         int capacity = Math.max(1, (height - reserved) / rowHeight);
         settingsScroll = clamp(settingsScroll, 0, Math.max(0, options.size() - capacity));
         for (int i = settingsScroll; i < Math.min(options.size(), settingsScroll + capacity); i++) {
@@ -900,10 +985,15 @@ final class CairnMenu {
         controls.add(new Control(x, y, 64, 23, action));
     }
     private void applyColor() {
-        if (!readHex()) { colorError = "Use RRGGBB or RRGGBBAA."; return; }
+        if (!readHex()) { colorError = accentPicker ? "Use six hex digits" : "Use RRGGBB or RRGGBBAA."; return; }
+        if (accentPicker) {
+            client.setOption("ui.theme", String.format(Locale.ROOT, "#%06X", draftRgb));
+            dismissPicker();
+            return;
+        }
         client.setting(client.selected(), colorSetting, draftRgb);
         client.setting(client.selected(), CairnClient.alphaSetting(colorSetting), draftAlpha);
-        client.save(); colorSetting = null; hexFocus = false; colorError = null; focus = -1; controls.clear(); colorControls.clear();
+        client.save(); dismissPicker();
     }
     private void setDraft(int rgb) {
         draftRgb = rgb & 0xffffff;
@@ -912,7 +1002,7 @@ final class CairnMenu {
     }
     private void syncHex() {
         draftRgb = java.awt.Color.HSBtoRGB(hue, saturation, brightness) & 0xffffff;
-        hex = String.format(Locale.ROOT, "%06X%02X", draftRgb, Math.round(draftAlpha * 255 / 100f));
+        hex = String.format(Locale.ROOT, accentPicker ? "%06X" : "%06X%02X", draftRgb, Math.round(draftAlpha * 255 / 100f));
         hexSelected = false;
     }
     private boolean readHex() {
@@ -935,8 +1025,8 @@ final class CairnMenu {
         controls.add(new Control(x, y, w, h, () -> { colorDrag = kind; colorX = x; colorY = y; colorWidth = w - 1; colorHeight = h - 1; drag(mouseX, lastMouseY); }));
     }
     private void colorPicker(Canvas canvas, int x, int y, int w, int h) {
-        canvas.text(fit(canvas, colorError == null ? client.selected().title + " / " + colorSetting.label : colorError, w), x, y + 2, TEXT);
-        int pw = Math.min(256, w), ph = Math.max(20, Math.min(144, h - 104)), py = y + 18;
+        canvas.text(fit(canvas, colorError != null ? colorError : accentPicker ? "Custom accent" : client.selected().title + " / " + colorSetting.label, w), x, y + 2, TEXT);
+        int pw = Math.min(256, w), ph = Math.max(20, Math.min(144, h - (accentPicker ? 92 : 108))), py = y + 18;
         canvas.rect(x, py, pw, ph, java.awt.Color.HSBtoRGB(hue, 1, 1));
         for (int i = 0; i < 64; i++) {
             int left = i * pw / 64, right = (i + 1) * pw / 64;
@@ -952,34 +1042,36 @@ final class CairnMenu {
         colorControl(1, x, py, pw, ph);
         int hy = py + ph + 6, ay = hy + 16, hx = x + 42, hw = pw - 42, ax = x + 74, aw = pw - 74;
         canvas.text("Hue", x, hy + 1, MUTED);
-        canvas.text("Alpha " + draftAlpha + "%", x, ay + 1, MUTED);
-        checker(canvas, ax, ay, aw, 10);
+        if (!accentPicker) {
+            canvas.text("Alpha " + draftAlpha + "%", x, ay + 1, MUTED);
+            checker(canvas, ax, ay, aw, 10);
+        }
         for (int i = 0; i < 64; i++) {
             int left = i * hw / 64, right = (i + 1) * hw / 64;
             canvas.rect(hx + left, hy, right - left, 10, java.awt.Color.HSBtoRGB(i / 63f, 1, 1));
             left = i * aw / 64; right = (i + 1) * aw / 64;
-            canvas.rect(ax + left, ay, right - left, 10, (i * 255 / 63 << 24) | draftRgb);
+            if (!accentPicker) canvas.rect(ax + left, ay, right - left, 10, (i * 255 / 63 << 24) | draftRgb);
         }
         int hueMarker = hx + Math.round(hue * (hw - 4)), alphaMarker = ax + Math.round(draftAlpha / 100f * (aw - 4));
         canvas.rect(hueMarker, hy - 1, 4, 12, 0xff000000); canvas.rect(hueMarker + 1, hy, 2, 10, TEXT);
-        canvas.rect(alphaMarker, ay - 1, 4, 12, 0xff000000); canvas.rect(alphaMarker + 1, ay, 2, 10, TEXT);
-        colorControl(2, hx, hy, hw, 10); colorControl(3, ax, ay, aw, 10);
+        if (!accentPicker) { canvas.rect(alphaMarker, ay - 1, 4, 12, 0xff000000); canvas.rect(alphaMarker + 1, ay, 2, 10, TEXT); }
+        colorControl(2, hx, hy, hw, 10); if (!accentPicker) colorControl(3, ax, ay, aw, 10);
         for (Map.Entry<Integer, Integer> field : colorControls.entrySet()) if (field.getKey() == focus) {
             Control c = controls.get(focus); canvas.rect(c.x, c.y + c.h - 1, c.w, 1, ACCENT);
         }
-        int hexY = ay + 16, actionY = hexY + 26;
+        int hexY = accentPicker ? ay : ay + 16, actionY = hexY + 26;
         button(canvas, "#" + hex + (hexFocus ? "_" : ""), x, hexY, Math.min(pw, 150), 20, SURFACE, TEXT, () -> { hexFocus = true; hexSelected = true; });
         checker(canvas, x + 158, hexY, pw - 158, 20);
         canvas.rect(x + 158, hexY, pw - 158, 20, (draftAlpha * 255 / 100 << 24) | draftRgb);
         button(canvas, "Apply color", x, actionY, 90, 22, PRIMARY, TEXT, () -> applyColor());
-        button(canvas, "Cancel", x + 98, actionY, 65, 22, SURFACE, TEXT, () -> { colorSetting = null; hexFocus = false; });
+        button(canvas, "Cancel", x + 98, actionY, 65, 22, SURFACE, TEXT, this::dismissPicker);
         if (w >= 500) {
             int px = x + pw + 20, previewWidth = w - pw - 20;
             canvas.text("Live preview", px, py, TEXT);
             checker(canvas, px, py + 18, previewWidth, Math.min(120, ph));
-            client.renderColorPreview(canvas, client.selected(), colorSetting, draftRgb, draftAlpha, px + 8, py + 26, previewWidth - 16, Math.min(104, ph - 16));
+            client.renderColorPreview(previewCanvas, client.selected(), colorSetting, draftRgb, draftAlpha, px + 8, py + 26, previewWidth - 16, Math.min(104, ph - 16));
         }
-        if (h >= 300) canvas.text(fit(canvas, colorError != null ? colorError : "Drag to pick. Arrows adjust; Enter switches saturation/brightness.", w), x, actionY + 32, MUTED);
+
     }
 
     private void section(Canvas canvas, String title, String note, int x, int y, int w) {
@@ -995,13 +1087,14 @@ final class CairnMenu {
         button(canvas, "Add here", x + fieldW + 6, y, 90, 22, here ? PRIMARY : SURFACE, here ? TEXT : MUTED, () -> { points.addHere(waypointField); waypointField = ""; waypointFocus = false; });
         boolean deaths = !"false".equals(client.option("waypoints.death", "true"));
         int row = y + 32;
-        if (!client.mapActions.isEmpty()) {
+        if (!client.mapActions.isEmpty() && (client.enabled(Module.WORLD_MAP) || client.enabled(Module.MINIMAP))) {
             Ui.outlined(canvas, x, row, w, 30, 7, Ui.accentSoft, Ui.accentDim);
             NavIcons.draw(canvas, "Map", x + 10, row + 9, Ui.accentText);
-            canvas.text("World map", x + 28, row + 11, TEXT);
+            if (w >= 410) canvas.text("World map", x + 28, row + 11, TEXT);
             int bx = x + w - 6;
             List<Map.Entry<String, Runnable>> actions = new ArrayList<Map.Entry<String, Runnable>>(client.mapActions.entrySet());
             for (int i = actions.size() - 1; i >= 0; i--) {
+                if (!client.enabled(Module.WORLD_MAP) && actions.get(i).getKey().equals("Open map")) continue;
                 final Runnable action = actions.get(i).getValue();
                 int bw = canvas.textWidth(actions.get(i).getKey()) + 18;
                 bx -= bw;
@@ -1044,13 +1137,6 @@ final class CairnMenu {
     private void cloudPage(Canvas canvas, int x, int y, int w, int h) {
         final CloudSync cloud = client.cloud;
         final Cosmetics cosmetics = client.cosmetics;
-        int tabW=Math.min(64,w/3);
-        for(int i=0;i<WARDROBE_TABS.length;i++) {
-            final int tab=i;
-            button(canvas,WARDROBE_TABS[i],x+tabW*i,y,tabW-3,22,wardrobePage==i?SOFT:QUIET,wardrobePage==i?ACCENT:TEXT,
-                ()->{wardrobePage=tab;cosmeticsScroll=0;});
-        }
-        if(wardrobePage!=0) {wardrobePage(canvas,x,y,w,h);return;}
         cosmetics.wantStats();
         int cardW = (w - 16) / 3;
         String[][] stats = {
@@ -1061,7 +1147,19 @@ final class CairnMenu {
             int cx = x + i * (cardW + 8);
             Ui.outlined(canvas, cx, y, cardW, 50, 8, Ui.CARD, Ui.EDGE);
             canvas.textScaled(stats[i][0], cx + 12, y + 10, i == 0 ? Ui.accentText : TEXT, 2f, false);
-            canvas.text(stats[i][1], cx + 12, y + 32, Ui.FAINT);
+            canvas.text(fit(canvas, stats[i][1], cardW - 16), cx + 8, y + 32, Ui.FAINT);
+        }
+        if (h < 207 || w < 410) {
+            int row = y + 57;
+            canvas.text(fit(canvas, "Sync settings and waypoints", w), x, row, TEXT);
+            canvas.text(fit(canvas, cosmetics.signedIn() ? cloud.status() : cosmetics.status(), w), x, row + 14, MUTED);
+            int by = row + 30;
+            settingToggle(canvas, cloud.enabled(), x, by, () -> cloud.enabled(!cloud.enabled()));
+            canvas.text("Auto", x + 65, by + 7, MUTED);
+            int bw = (w - 100) / 2;
+            button(canvas, "Sync now", x + 96, by, bw, 22, SURFACE, TEXT, cloud::syncNow);
+            button(canvas, "Download", x + 100 + bw, by, bw, 22, SURFACE, TEXT, cloud::downloadNow);
+            return;
         }
         int row = y + 64;
         Ui.outlined(canvas, x, row, w, 118, 8, Ui.CARD, Ui.EDGE);
@@ -1110,8 +1208,8 @@ final class CairnMenu {
         if(preferenceTab==2) {
             if(!client.keysManaged()) { canvas.text("Use Minecraft Controls",x,y,TEXT); return; }
             canvas.text(fit(canvas,client.binding()?"Press a key or mouse button. Esc cancels.":"Choose a binding to change it.",w),x,y+1,MUTED);
-            int half=(w-6)/2, step=Math.min(46,Math.max(19,(h-43)/3));
-            Bind[] binds={Bind.MENU,Bind.ZOOM,Bind.FREELOOK,Bind.PERSPECTIVE,Bind.SNAPLOOK,Bind.RECONNECT};
+            int half=(w-6)/2, step=Math.min(46,Math.max(17,(h-43)/4));
+            Bind[] binds={Bind.MENU,Bind.ZOOM,Bind.FREELOOK,Bind.PERSPECTIVE,Bind.SNAPLOOK,Bind.RECONNECT,Bind.TIMER,Bind.TIMER_RESET};
             for (int i = 0; i < binds.length; i++) {
                 Bind bind = binds[i];
                 int left = x + i % 2 * (half + 6), top = y + 14 + i / 2 * step;
@@ -1137,7 +1235,7 @@ final class CairnMenu {
             interfacePage(canvas,x,y,w,h-29);
             return;
         }
-        if(h<215) {
+        if(h<215 || w<365) {
             String[] options={"ui.mode","ui.style","ui.theme"};
             String[][] choices={Ui.MODES,Ui.STYLES,Ui.THEMES};
             for(int i=0;i<3;i++) {
@@ -1145,6 +1243,7 @@ final class CairnMenu {
                 String current=client.option(key,names[0]);
                 button(canvas,current,x,y+i*21,w,18,QUIET,TEXT,()->client.setOption(key,names[(Arrays.asList(names).indexOf(current)+1)%names.length]));
             }
+            button(canvas, "Custom color", x, y + 63, w, 18, SOFT, ACCENT, this::pickAccent);
             return;
         }
         section(canvas, "Look", "Dark or light, solid or see-through glass", x, y, w);
@@ -1175,6 +1274,11 @@ final class CairnMenu {
             canvas.text(fit(canvas, name, sw - 12), sx + 6, sy + 29, on ? TEXT : Ui.MUTED);
             controls.add(new Control(sx, sy, sw, 42, () -> client.setOption("ui.theme", name)));
         }
+        Ui.rounded(canvas, x, y + 66, 147, 26, 9, Ui.CARD);
+        Ui.rounded(canvas, x + 7, y + 71, 16, 16, 8, Ui.accent);
+        canvas.text("Custom color", x + 30, y + 75, TEXT);
+        canvas.text(String.format(Locale.ROOT, "#%06X", Ui.accent & 0xffffff), x + 98, y + 75, ACCENT);
+        controls.add(new Control(x, y + 66, 147, 26, this::pickAccent));
     }
     private void interfacePage(Canvas canvas,int x,int y,int w,int h) {
         String[] names={"Menu animations","Cairn title screen","Show cosmetics","Death waypoints","Smooth menu font","Smooth HUD font"};
