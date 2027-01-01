@@ -7,6 +7,8 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
 import java.nio.ByteBuffer;
+import java.awt.image.BufferedImage;
+import javax.imageio.ImageIO;
 
 public final class Wardrobe {
     public static final String[] SLOTS = {"capes","wings","hats","face","back","pets","auras","arm","boots","shields"};
@@ -15,7 +17,24 @@ public final class Wardrobe {
         public volatile float[] mesh;
         private volatile int frames;
         private volatile boolean loading, failed;
-        Piece(String id, String name) { this.id=id; this.name=name; slot=id.split("/")[0]; }
+        private final int[] ends;
+        Piece(String id, String name, List<Object> durations) {
+            this.id=id;
+            this.name=name;
+            slot=id.split("/")[0];
+            ends=new int[durations.size()];
+            int sum=0;
+            for(int i=0;i<ends.length;i++) {
+                sum+=Math.max(10,Math.min(60000,Json.integer(durations.get(i),100)));
+                ends[i]=sum;
+            }
+        }
+        int frameAt(long millis) {
+            if (ends.length==0) return Cosmetics.frame(millis,frames,100);
+            int position=(int)(millis%ends[ends.length-1]);
+            for(int i=0;i<ends.length;i++) if(position<ends[i]) return i;
+            return 0;
+        }
         public boolean failed() { return failed; }
     }
     private final CairnClient client;
@@ -32,7 +51,8 @@ public final class Wardrobe {
                 Map<String,Object> item=Json.object(raw);
                 String id=Json.string(item.get("id"),"");
                 if (!id.matches("[a-z]+/[a-z0-9_-]{1,80}") || !Arrays.asList(SLOTS).contains(id.split("/")[0])) continue;
-                items.put(id,new Piece(id,Json.string(item.get("name"),id)));
+                List<Object> durations=Json.list(item.get("durations"));
+                if (durations.size()<=32) items.put(id,new Piece(id,Json.string(item.get("name"),id),durations));
             }
         } catch (IOException | RuntimeException e) { System.err.println("[Cairn] Local cosmetics: "+e); }
         catalog=Collections.unmodifiableList(new ArrayList<>(items.values()));
@@ -59,7 +79,7 @@ public final class Wardrobe {
             if (!item.loading) { item.loading=true; worker.accept(()->load(item)); }
             return null;
         }
-        int frame=client.cosmetics.setting("animate",true)?Cosmetics.frame(System.currentTimeMillis(),item.frames,100):0;
+        int frame=client.cosmetics.setting("animate",true)?item.frameAt(System.currentTimeMillis()):0;
         return "local/"+item.id+"/"+frame;
     }
     private void load(Piece item) {
@@ -72,6 +92,7 @@ public final class Wardrobe {
             String prefix="local/"+item.id+"/";
             if ("capes".equals(item.slot)) {
                 List<byte[]> frames=Cosmetics.split(png,32);
+                if(item.ends.length!=0 && item.ends.length!=frames.size()) throw new IOException("Invalid cape timing");
                 for(int i=0;i<frames.size();i++) textures.put(prefix+i,frames.get(i));
                 item.frames=frames.size();
             } else {
@@ -82,9 +103,20 @@ public final class Wardrobe {
                     mesh[i]=((Number)numbers.get(i)).floatValue();
                     if (!Float.isFinite(mesh[i]) || Math.abs(mesh[i])>1024) throw new IOException("Invalid vertex");
                 }
-                textures.put(prefix+"0",png);
+                int count=Math.max(1,item.ends.length);
+                if (height%count!=0) throw new IOException("Invalid animation strip");
+                if (count==1) textures.put(prefix+"0",png);
+                else {
+                    BufferedImage strip=ImageIO.read(new ByteArrayInputStream(png));
+                    int frameHeight=height/count;
+                    for(int i=0;i<count;i++) {
+                        ByteArrayOutputStream out=new ByteArrayOutputStream();
+                        ImageIO.write(strip.getSubimage(0,i*frameHeight,width,frameHeight),"png",out);
+                        textures.put(prefix+i,out.toByteArray());
+                    }
+                }
+                item.frames=count;
                 item.mesh=mesh;
-                item.frames=1;
             }
         } catch(IOException | RuntimeException e) { item.failed=true; System.err.println("[Cairn] "+item.id+" "+e); }
     }

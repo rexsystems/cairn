@@ -3,6 +3,7 @@ import argparse
 import json
 import math
 import re
+import tempfile
 from pathlib import Path
 from PIL import Image
 
@@ -62,7 +63,32 @@ def mesh(model):
     return [round(x, 6) for x in result]
 
 
-def install(source, dest):
+def texture(image, target, cape):
+    width, height = image.size
+    count = getattr(image, 'n_frames', 1)
+    if count > 32 or width*height*count > 4194304 or width > 4096 or height*count > 16384:
+        raise ValueError(f'{target.name} exceeds 32 frames or texture limits')
+    if cape:
+        if width < 64 or width > 1024 or width % 64 or height % (width//2):
+            raise ValueError(f'{target.name} requires 64x32 Minecraft layout or a multiple')
+        if count > 1 and height != width//2:
+            raise ValueError(f'{target.name} has multiple frames per animation layer')
+        if height > width//2*32:
+            raise ValueError(f'{target.name} exceeds 32 frames')
+    if count == 1:
+        image.convert('RGBA').save(target)
+        return []
+    strip = Image.new('RGBA', (width, height*count))
+    durations = []
+    for frame in range(count):
+        image.seek(frame)
+        strip.paste(image.convert('RGBA'), (0, frame*height))
+        durations.append(max(10, min(60000, int(image.info.get('duration') or 100))))
+    strip.save(target)
+    return durations
+
+
+def prepare(source, dest):
     entries = []
     for slot in SLOTS:
         folder = source / slot
@@ -79,23 +105,32 @@ def install(source, dest):
             target = dest / key
             target.parent.mkdir(parents=True, exist_ok=True)
             with Image.open(path) as image:
-                if image.width * image.height > 4194304:
-                    raise ValueError(f'Oversized texture {path.name}')
-                if slot == 'capes':
-                    if image.width < 64 or image.width > 1024 or image.width % 64 or image.height % (image.width//2):
-                        raise ValueError(f'{path.name} requires 64x32 Minecraft layout or a multiple')
-                else:
+                durations = texture(image, target.with_suffix('.png'), slot == 'capes')
+                if slot != 'capes':
                     model = json.loads(path.with_suffix('.geo.json').read_text())
                     target.with_suffix('.json').write_text(json.dumps(mesh(model), separators=(',', ':')))
-                image.convert('RGBA').save(target.with_suffix('.png'))
             name = re.sub('([a-z])([A-Z])', r'\1 \2', path.stem).replace('_',' ').replace('-',' ')
-            entries.append({'id': key, 'name': name})
+            entries.append({'id': key, 'name': name, 'durations': durations})
     if not entries:
         raise ValueError('No supported items. Choose the folder containing the category folders.')
-    temp = dest / 'catalog.tmp'
-    temp.write_text(json.dumps(entries))
-    temp.replace(dest / 'catalog.json')
+    (dest / 'catalog.json').write_text(json.dumps(entries))
     return len(entries)
+
+
+def install(source, dest):
+    dest.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest) as tmp:
+        stage = Path(tmp)
+        count = prepare(source, stage)
+        for file in stage.glob('*/*'):
+            target = dest / file.relative_to(stage)
+            if target.parent.is_symlink():
+                raise ValueError(f'Unexpected symlink {target.parent}')
+            target.parent.mkdir(exist_ok=True)
+            file.replace(target)
+        (stage / 'catalog.json').replace(dest / 'catalog.json')
+        return count
+
 
 
 if __name__ == '__main__':

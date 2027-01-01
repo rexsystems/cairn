@@ -181,9 +181,9 @@ public final class CosmeticsTest {
         Path instance=Files.createTempDirectory(parent,"game-");
         Files.createDirectories(pack.resolve("capes"));
         Files.createDirectories(pack.resolve("hats"));
-        Files.write(pack.resolve("catalog.json"),("[{\"id\":\"capes/a\"},{\"id\":\"hats/b\"},{\"id\":\"../invalid\"}]").getBytes(StandardCharsets.UTF_8));
+        Files.write(pack.resolve("catalog.json"),("[{\"id\":\"capes/a\"},{\"id\":\"hats/b\",\"durations\":[40,160]},{\"id\":\"../invalid\"}]").getBytes(StandardCharsets.UTF_8));
         Files.write(pack.resolve("capes/a.png"),strip(64,2));
-        Files.write(pack.resolve("hats/b.png"),strip(64,1));
+        Files.write(pack.resolve("hats/b.png"),strip(64,2));
         Files.write(pack.resolve("hats/b.json"),"[0,0,0,0,0,1,0,0,1,0,1,1,0,1,1,0,1,0,0,1]".getBytes(StandardCharsets.UTF_8));
         System.setProperty("cairn.wardrobe",pack.toString());
         try {
@@ -192,6 +192,9 @@ public final class CosmeticsTest {
             check(local.catalog.size()==2,"Only valid local IDs");
             for (Wardrobe.Piece item:local.catalog) local.toggle(item);
             waitFor(()->local.texture(local.selected("capes"))!=null && local.selected("hats").mesh!=null,"Local cape and mesh load");
+            Wardrobe.Piece hat=local.selected("hats");
+            check(hat.frameAt(39)==0 && hat.frameAt(40)==1 && hat.frameAt(199)==1 && hat.frameAt(200)==0,"Uneven frame durations wrap");
+            check(client.cosmetics.texture("local/hats/b/1")!=null,"Model strip decoded");
             client.cosmetics.toggle("animate",true);
             check(local.texture(local.selected("capes")).endsWith("/0"),"Static cape frame");
             CairnClient restored=new CairnClient(instance);
