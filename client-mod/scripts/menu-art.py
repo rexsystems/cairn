@@ -150,78 +150,99 @@ c.set_source(veil)
 c.paint()
 surface.write_to_png(str(dest/'summit.png'))
 
-surface=cairo.ImageSurface(cairo.FORMAT_ARGB32,512,256)
-c=cairo.Context(surface)
-c.set_line_width(1.8)
-c.set_line_cap(cairo.LINE_CAP_ROUND)
-c.set_line_join(cairo.LINE_JOIN_ROUND)
-ink('ffffff')
+sizes = [12, 14, 16, 19, 22, 24, 28, 32, 36, 38, 42, 44, 48, 57, 64, 66, 72, 76, 88, 96]
+surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 768, 4 * sum(sizes))
+top = 0
+for size in sizes:
+    c=cairo.Context(surface)
+    c.translate(0, top)
+    c.scale(size / 64, size / 64)
+    c.set_line_width(1.8)
+    c.set_line_cap(cairo.LINE_CAP_ROUND)
+    c.set_line_join(cairo.LINE_JOIN_ROUND)
+    ink('ffffff')
 
 
-def line(*pts):
-    path(pts)
-    c.stroke()
+    def line(*pts):
+        path(pts)
+        c.stroke()
 
 
-def circle(x,y,rad):
-    c.arc(x,y,rad,0,2*pi)
-    c.stroke()
+    def circle(x,y,rad):
+        c.arc(x,y,rad,0,2*pi)
+        c.stroke()
 
 
-def box(x,y,w,h,rad=1.5):
-    for i,(a,b) in enumerate([(x+w-rad,y+rad),(x+w-rad,y+h-rad),(x+rad,y+h-rad),(x+rad,y+rad)]):
-        c.arc(a,b,rad,(i-1)*pi/2,i*pi/2)
-    c.close_path()
-    c.stroke()
+    def box(x,y,w,h,rad=1.5):
+        for i,(a,b) in enumerate([(x+w-rad,y+rad),(x+w-rad,y+h-rad),(x+rad,y+h-rad),(x+rad,y+rad)]):
+            c.arc(a,b,rad,(i-1)*pi/2,i*pi/2)
+        c.close_path()
+        c.stroke()
 
 
-for i in range(32):
-    c.save()
-    c.translate(i%8*64+2,i//8*64+2)
-    c.scale(2.5,2.5)
-    if i==0:
-        for x in [3,14]:
-            for y in [3,14]: box(x,y,7,7)
-    if i==1:
-        line((8,3),(3,5),(1,10),(5,12),(7,9),(7,21),(17,21),(17,9),(19,12),(23,10),(21,5),(16,3))
-        c.arc(12,3,4,0,pi);c.stroke()
-    if i==2:
-        circle(9,8,4);line((2,20),(3,17),(5,15),(13,15),(15,17),(16,20));line((17,5),(20,7),(20,10),(17,12));line((19,15),(22,18),(22,20))
-    if i==3:
-        c.arc(12,10,7,pi*.23,pi*.77+2*pi);c.line_to(12,22);c.close_path();c.stroke();circle(12,10,2.5)
-    if i==4:
-        c.arc(7,14,4,pi*.5,pi*1.52);c.arc(12,10,5.5,pi,2*pi);c.arc(17,14,4,pi*1.5,pi*2.5);c.close_path();c.stroke()
-    if i==5:
-        for y,x in [(5,8),(12,16),(19,10)]:
-            line((3,y),(x-2.5,y));circle(x,y,2.5);line((x+2.5,y),(21,y))
-    if i==6: circle(10,10,6.8);line((15,15),(21,21))
-    if i==7: line((6,6),(18,18));line((6,18),(18,6))
-    if i==8: line((9,5),(16,12),(9,19))
-    if i==9: poly([(6,3),(21,12),(6,21)])
-    if i==10:
-        circle(12,12,9);line((3,12),(21,12));c.save();c.translate(12,12);c.scale(.45,1);circle(0,0,9);c.restore()
-    if i==11: c.arc(12,13,8,-pi*.28,pi*1.28);c.stroke();line((12,2),(12,12))
-    if i==12: box(3,4,18,13);line((8,21),(16,21));line((12,17),(12,21));line((6,11),(9,11),(11,8),(13,14),(15,11),(18,11))
-    if i==13: circle(12,12,7);circle(12,12,2);line((12,2),(12,6));line((12,18),(12,22));line((2,12),(6,12));line((18,12),(22,12))
-    if i==14:
-        for j in range(4):line((4+5*j,20-4*j),(4+5*j,21))
-    if i==15: box(2,5,20,14);line((8,15),(16,15));[dot(x,y,1) for y in [9,12] for x in [6,10,14,18]]
-    if i==16: box(5,2,14,20,7);line((12,6),(12,9))
-    if i==17: line((12,2),(21,6),(20,14),(17,19),(12,22),(7,19),(4,14),(3,6),(12,2))
-    if i==18: line((13,2),(5,14),(11,14),(10,22),(19,9),(13,9),(13,2))
-    if i==19: circle(12,12,9);line((12,6),(12,12),(16,14))
-    if i==20: line((3,7),(12,2),(21,7),(21,17),(12,22),(3,17),(3,7),(12,12),(21,7));line((12,12),(12,22))
-    if i==21: line((2,12),(7,7),(12,5),(17,7),(22,12),(17,17),(12,19),(7,17),(2,12));circle(12,12,3)
-    if i==22: line((3,17),(10,10),(14,14),(21,5));line((14,5),(21,5),(21,12))
-    if i==23: line((5,12),(10,17),(20,6))
-    if i==24: box(3,4,18,16);line((3,10),(21,10));line((10,10),(10,20))
-    if i==25:
-        for y,w in [(18,18),(11,13),(4,7)]:box(12-w/2,y-2,w,5,2)
-    if i==26: line((3,18),(9,7),(12,12),(15,5),(22,18),(3,18))
-    if i==27: line((2,9),(7,9),(10,3),(14,21),(17,10),(22,10))
-    if i==28: circle(12,12,9);poly([(16,7),(14,14),(8,17),(10,10)])
-    if i==29: box(3,3,18,18,5);circle(12,12,4)
-    if i==30: line((4,12),(20,12));line((12,4),(12,20))
-    if i==31: dot(12,12,9)
-    c.restore()
+    for i in range(32):
+        c.save()
+        c.translate(i%8*64+2,i//8*64+2)
+        c.scale(2.5,2.5)
+        if i==0:
+            for x in [3,14]:
+                for y in [3,14]: box(x,y,7,7)
+        if i==1:
+            line((8,3),(3,5),(1,10),(5,12),(7,9),(7,21),(17,21),(17,9),(19,12),(23,10),(21,5),(16,3))
+            c.arc(12,3,4,0,pi);c.stroke()
+        if i==2:
+            circle(9,8,4);line((2,20),(3,17),(5,15),(13,15),(15,17),(16,20));line((17,5),(20,7),(20,10),(17,12));line((19,15),(22,18),(22,20))
+        if i==3:
+            c.arc(12,10,7,pi*.23,pi*.77+2*pi);c.line_to(12,22);c.close_path();c.stroke();circle(12,10,2.5)
+        if i==4:
+            c.arc(7,14,4,pi*.5,pi*1.52);c.arc(12,10,5.5,pi,2*pi);c.arc(17,14,4,pi*1.5,pi*2.5);c.close_path();c.stroke()
+        if i==5:
+            for y,x in [(5,8),(12,16),(19,10)]:
+                line((3,y),(x-2.5,y));circle(x,y,2.5);line((x+2.5,y),(21,y))
+        if i==6: circle(10,10,6.8);line((15,15),(21,21))
+        if i==7: line((6,6),(18,18));line((6,18),(18,6))
+        if i==8: line((9,5),(16,12),(9,19))
+        if i==9: poly([(6,3),(21,12),(6,21)])
+        if i==10:
+            circle(12,12,9);line((3,12),(21,12));c.save();c.translate(12,12);c.scale(.45,1);circle(0,0,9);c.restore()
+        if i==11: c.arc(12,13,8,-pi*.28,pi*1.28);c.stroke();line((12,2),(12,12))
+        if i==12: box(3,4,18,13);line((8,21),(16,21));line((12,17),(12,21));line((6,11),(9,11),(11,8),(13,14),(15,11),(18,11))
+        if i==13: circle(12,12,7);circle(12,12,2);line((12,2),(12,6));line((12,18),(12,22));line((2,12),(6,12));line((18,12),(22,12))
+        if i==14:
+            for j in range(4):line((4+5*j,20-4*j),(4+5*j,21))
+        if i==15: box(2,5,20,14);line((8,15),(16,15));[dot(x,y,1) for y in [9,12] for x in [6,10,14,18]]
+        if i==16: box(5,2,14,20,7);line((12,6),(12,9))
+        if i==17: line((12,2),(21,6),(20,14),(17,19),(12,22),(7,19),(4,14),(3,6),(12,2))
+        if i==18: line((13,2),(5,14),(11,14),(10,22),(19,9),(13,9),(13,2))
+        if i==19: circle(12,12,9);line((12,6),(12,12),(16,14))
+        if i==20: line((3,7),(12,2),(21,7),(21,17),(12,22),(3,17),(3,7),(12,12),(21,7));line((12,12),(12,22))
+        if i==21: line((2,12),(7,7),(12,5),(17,7),(22,12),(17,17),(12,19),(7,17),(2,12));circle(12,12,3)
+        if i==22: line((3,17),(10,10),(14,14),(21,5));line((14,5),(21,5),(21,12))
+        if i==23: line((5,12),(10,17),(20,6))
+        if i==24: box(3,4,18,16);line((3,10),(21,10));line((10,10),(10,20))
+        if i==25:
+            for y,w in [(18,18),(11,13),(4,7)]:box(12-w/2,y-2,w,5,2)
+        if i==26: line((3,18),(9,7),(12,12),(15,5),(22,18),(3,18))
+        if i==27: line((2,9),(7,9),(10,3),(14,21),(17,10),(22,10))
+        if i==28: circle(12,12,9);poly([(16,7),(14,14),(8,17),(10,10)])
+        if i==29: box(3,3,18,18,5);circle(12,12,4)
+        if i==30: line((4,12),(20,12));line((12,4),(12,20))
+        if i==31: dot(12,12,9)
+        c.restore()
+    top += 4 * size
 surface.write_to_png(str(dest/'controls.png'))
+
+# One circle per physical radius, packed into rows matching Ui.coverage.
+coverage = cairo.ImageSurface(cairo.FORMAT_ARGB32, 2048, 1024)
+ctx = cairo.Context(coverage)
+ctx.set_source_rgb(1, 1, 1)
+x = y = 0
+for radius in range(1, 97):
+    if x + 2 * radius > 2048:
+        x = 0
+        y += 2 * (radius - 1)
+    assert y + 2 * radius <= 1024
+    ctx.arc(x + radius, y + radius, radius, 0, 2 * pi)
+    ctx.fill()
+    x += 2 * radius
+coverage.write_to_png(str(dest / 'coverage.png'))

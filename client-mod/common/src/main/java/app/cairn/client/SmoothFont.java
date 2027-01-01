@@ -103,6 +103,8 @@ public final class SmoothFont {
         public void rect(int x, int y, int width, int height, int color) { to.rect(x, y, width, height, color); }
         public void image(String texture, int x, int y, int w, int h, float u0, float v0, float u1, float v1) { to.image(texture, x, y, w, h, u0, v0, u1, v1); }
         public void icon(Object icon, int x, int y, int size) { to.icon(icon, x, y, size); }
+        public boolean clip(int x, int y, int w, int h) { return to.clip(x, y, w, h); }
+        public void endClip() { to.endClip(); }
         public int guiScale() { return gui; }
         public void glyphs(String texture, int tw, int th, float x, float y, float scale, int[] c, int n, int color) { to.glyphs(texture, tw, th, x, y, scale, c, n, color); }
         public void text(String text, int x, int y, int color) { textScaled(text, x, y, color, 1, false); }

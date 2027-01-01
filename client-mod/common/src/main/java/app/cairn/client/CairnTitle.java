@@ -35,7 +35,7 @@ public final class CairnTitle {
     public void render(CairnClient.Canvas canvas, int width, int height, int mx, int my) {
         if (client != null) canvas = client.menuCanvas(canvas);
         long now = System.nanoTime();
-        if (openedAt == 0 || now - lastFrame > 500_000_000L) { openedAt = now; motion.clear(); }
+        if (openedAt == 0 || now - lastFrame > 1_000_000_000L) { openedAt = now; motion.clear(); }
         seconds = lastFrame == 0 ? 1 / 60f : Math.min(.1f, (now - lastFrame) / 1e9f);
         lastFrame = now;
         boolean animate = client == null || !"false".equals(client.option("ui.animations", "true"));
@@ -55,7 +55,7 @@ public final class CairnTitle {
         float intro=Ui.ease(age/.32f);
         int mark=x+Math.round(10*(1-intro));
         Ui.symbol(canvas,25,mark,logoY,compact?24:36,Ui.accent);
-        canvas.textScaled("Cairn",mark+(compact?30:44),logoY+1,0xffffffff,compact?2.3f:3.4f,false);
+        canvas.textScaled("Cairn",mark+(compact?30:44),logoY+1,0xffffffff,compact?2f:3f,false);
         if(!compact) canvas.text("CLIENT",mark+46,logoY+34,0xffe6bca9);
         int utility=0, play=0;
         for(int i=0;i<actions.size();i++) {
@@ -83,12 +83,12 @@ public final class CairnTitle {
             boolean highlight=label.equals("Singleplayer");
             int bg=highlight?Ui.mix(Ui.accent,0xffffffff,.16f*lit):Ui.mix(0xe41b1d2b,exit?0xff542938:0xff36394a,lit);
             int fg=!action.enabled?0xffa4a8ba:highlight?Ui.onAccent():0xfff8f6fa;
-            int edge=highlight?bg:Ui.mix(0xff393949,Ui.accent,lit);
-            Ui.outlined(canvas,ax,ay,aw,ah,Math.min(8,h/3),bg,edge);
+            if (primary) Ui.rounded(canvas, ax, ay, aw, ah, h / 2, bg);
+            else if (lit > .01f) Ui.rounded(canvas, ax, ay, aw, ah, 12, Ui.alpha(bg, lit));
             int icon=highlight?9:primary?10:settings?5:exit?11:label.equals("Friends")?2:label.equals("Cosmetics")?1:0;
             if(primary) {
-                Ui.symbol(canvas,icon,ax+12,ay+(ah-16)/2,16,fg);
-                canvas.textScaled(label,ax+36,ay+(ah-11)/2,fg,1.22f,false);
+                Ui.symbol(canvas,icon,ax+15,ay+(ah-16)/2,16,fg);
+                canvas.textScaled(label,ax+39,ay+(ah-12)/2,fg,Ui.typeSize(canvas, 1.45f),false);
                 Ui.symbol(canvas,8,ax+aw-27+Math.round(lit*3),ay+(ah-14)/2,14,fg);
             } else {
                 String caption=label.equals("Cairn Settings")?"Modules":settings?"Game settings":exit?"Quit":label;
@@ -96,7 +96,7 @@ public final class CairnTitle {
                 boolean stacked=ah>=30 && !settings && !exit;
                 boolean inline=!stacked && aw>=tw+28;
                 int tx=ax+(aw-tw+(inline?16:0))/2;
-                if(stacked) Ui.symbol(canvas,icon,ax+(aw-13)/2,ay+4,13,0xfff6b49c);
+                if(stacked) Ui.symbol(canvas,icon,ax+(aw-16)/2,ay+2,16,0xfff6b49c);
                 if(inline) Ui.symbol(canvas,icon,tx-17,ay+(ah-12)/2,12,exit?0xffffa492:0xffcbcdd9);
                 canvas.text(caption,tx,ay+(stacked?ah-13:(ah-8)/2),fg);
             }

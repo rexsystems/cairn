@@ -370,6 +370,11 @@ public final class CairnFabric implements ClientModInitializer {
                 Identifier id = texture(key);
                 if (id != null) graphics.blit(id, x, y, x + width, y + height, u0, u1, v0, v1);
             }
+            public boolean clip(int x, int y, int w, int h) {
+                graphics.enableScissor(x, y, x + w, y + h);
+                return true;
+            }
+            public void endClip() { graphics.disableScissor(); }
             public int guiScale() { return Minecraft.getInstance().getWindow().getGuiScale(); }
             public void glyphs(String key, int textureWidth, int textureHeight, float x, float y, float scale, int[] cells, int count, int color) {
                 Identifier id = texture(key);

@@ -6,13 +6,13 @@ import app.cairn.client.CairnClient.Canvas;
 final class Ui {
     private Ui() { }
     static final String[] THEMES = { "Ember", "Ocean", "Moss", "Violet", "Gold", "Rose", "Frost", "Mono" };
-    private static final int[] ACCENTS = { 0xffff805f, 0xff3fa7ff, 0xff4fd18b, 0xffa47bff, 0xffffbf47, 0xffff6fa8, 0xff7fe3e8, 0xffe8eaed };
+    private static final int[] ACCENTS = { 0xffff8968, 0xff3fa7ff, 0xff4fd18b, 0xffa47bff, 0xffffbf47, 0xffff6fa8, 0xff7fe3e8, 0xffe8eaed };
 
     static int accent = ACCENTS[0], accentSoft, accentText, accentDim;
     static final String[] MODES = { "Dark", "Light" }, STYLES = { "Solid", "Glass" };
     /** Surface tokens follow the chosen mode (dark or light) and style (solid, or glass that lets the game show through). */
     static int TEXT = 0xfff3f5f8, MUTED = 0xffb6bbcb, FAINT = 0xff989eb2;
-    static int BG = 0xff11131c, SIDEBAR = 0xff0c0e16, CARD = 0xff1b1e2a, CARD_HOVER = 0xff252938, RAISED = 0xff292d3d, EDGE = 0xff303443, EDGE_HOVER = 0xff52596d;
+    static int BG = 0xff14151b, SIDEBAR = 0xff0e0f14, CARD = 0xff202129, CARD_HOVER = 0xff2b2c36, RAISED = 0xff292d3d, EDGE = 0xff303443, EDGE_HOVER = 0xff52596d;
     static int INPUT = 0xff10121b, BACKDROP_TOP = 0xd0070a0f, BACKDROP_BOTTOM = 0xb0050608;
     static final int GOOD = 0xff4fd18b, WARN = 0xfff2bc71, BAD = 0xffff7a7a;
     static boolean light, glass;
@@ -30,13 +30,13 @@ final class Ui {
             BACKDROP_TOP = 0x90202630; BACKDROP_BOTTOM = 0x70101418;
         } else {
             TEXT = 0xfff3f5f8; MUTED = 0xffb6bbcb; FAINT = 0xff989eb2;
-            BG = 0xff11131c; SIDEBAR = 0xff0c0e16; CARD = 0xff1b1e2a; CARD_HOVER = 0xff252938; RAISED = 0xff292d3d; EDGE = 0xff303443; EDGE_HOVER = 0xff52596d; INPUT = 0xff10121b;
+            BG = 0xff14151b; SIDEBAR = 0xff0e0f14; CARD = 0xff202129; CARD_HOVER = 0xff2b2c36; RAISED = 0xff292d3d; EDGE = 0xff303443; EDGE_HOVER = 0xff52596d; INPUT = 0xff10121b;
             BACKDROP_TOP = 0xd0070a0f; BACKDROP_BOTTOM = 0xb0050608;
         }
         if (glass) {
             // Translucent layers instead of a blur: cheap on every version and still readable.
-            BG = alpha(BG, light ? .70f : .58f); SIDEBAR = alpha(SIDEBAR, light ? .5f : .45f);
-            CARD = alpha(CARD, light ? .72f : .62f); CARD_HOVER = alpha(CARD_HOVER, .86f); RAISED = alpha(RAISED, .82f); INPUT = alpha(INPUT, .8f);
+            BG = alpha(BG, light ? .88f : .84f); SIDEBAR = alpha(SIDEBAR, light ? .5f : .45f);
+            CARD = alpha(CARD, light ? .84f : .78f); CARD_HOVER = alpha(CARD_HOVER, .86f); RAISED = alpha(RAISED, .82f); INPUT = alpha(INPUT, .8f);
             BACKDROP_TOP = alpha(BACKDROP_TOP, .35f); BACKDROP_BOTTOM = alpha(BACKDROP_BOTTOM, .3f);
         }
     }
@@ -70,19 +70,43 @@ final class Ui {
     }
 
     static void rounded(Canvas canvas, int x, int y, int w, int h, int radius, int color) { CairnMenu.rounded(canvas, x, y, w, h, radius, color); }
-    /** A rounded box with a one-pixel border. */
+    // The atlas stores transparent circles at native framebuffer density. Each
+    // corner uses its own quadrant so translucent surfaces never overdraw a seam.
+    private static final int[] U = new int[97], V = new int[97];
+    private static final int[] QUADS = new int[24]; // reused on the render thread
+    static {
+        int u = 0, v = 0;
+        for (int r = 1; r < U.length; r++) {
+            if (u + r * 2 > 2048) { u = 0; v += (r - 1) * 2; }
+            U[r] = u;
+            V[r] = v;
+            u += r * 2;
+        }
+    }
+
+    static void coverage(Canvas canvas, float x, float y, int w, int h, int r, int color) {
+        int density = canvas.guiScale();
+        int px = Math.min(96, r * density);
+        float unit = r / (float) px;
+        for (int i = 0; i < 4; i++) {
+            int o = i * 6, right = i % 2, bottom = i / 2;
+            QUADS[o] = right * Math.round((w - r) / unit);
+            QUADS[o + 1] = bottom * Math.round((h - r) / unit);
+            QUADS[o + 2] = U[px] + right * px;
+            QUADS[o + 3] = V[px] + bottom * px;
+            QUADS[o + 4] = QUADS[o + 5] = px;
+        }
+        canvas.glyphs("font/coverage", 2048, 1024, x, y, unit, QUADS, 4, color);
+    }
+
     static void outlined(Canvas canvas, int x, int y, int w, int h, int radius, int fill, int border) {
         if (w <= 2 || h <= 2) return;
-        if (fill >>> 24 == 255) {
-            rounded(canvas, x, y, w, h, radius, border);
-            rounded(canvas, x + 1, y + 1, w - 2, h - 2, Math.max(0, radius - 1), fill);
+        if ((fill >>> 24) < 255) {
+            rounded(canvas, x, y, w, h, radius, fill);
             return;
         }
-        // See-through fill: draw only the edge so the border colour does not tint the glass.
+        rounded(canvas, x, y, w, h, radius, border);
         rounded(canvas, x + 1, y + 1, w - 2, h - 2, Math.max(0, radius - 1), fill);
-        int r = Math.min(radius, Math.min(w, h) / 2);
-        canvas.rect(x + r, y, w - r * 2, 1, border); canvas.rect(x + r, y + h - 1, w - r * 2, 1, border);
-        canvas.rect(x, y + r, 1, h - r * 2, border); canvas.rect(x + w - 1, y + r, 1, h - r * 2, border);
     }
     /** Soft drop shadow built from widening translucent rings. */
     static void shadow(Canvas canvas, int x, int y, int w, int h, int radius, int depth) {
@@ -107,8 +131,9 @@ final class Ui {
     static void toggle(Canvas canvas, int x, int y, float position, boolean hover) {
         int track = mix(hover ? EDGE_HOVER : mix(EDGE, EDGE_HOVER, .5f) | 0xff000000, accent, position);
         rounded(canvas, x, y, 24, 12, 6, track);
-        int knob = x + 2 + Math.round(position * 12);
-        rounded(canvas, knob, y + 2, 8, 8, 4, mix(0xffc9cfd8, 0xffffffff, position));
+        float knob = x + 2 + position * 12;
+        if (canvas.guiScale() > 0) coverage(canvas, knob, y + 2, 8, 8, 4, 0xffffffff);
+        else rounded(canvas, Math.round(knob), y + 2, 8, 8, 4, 0xffffffff);
     }
     /** Cairn's mark: three stacked stones, the shape of a trail cairn. */
     static void logo(Canvas canvas, int x, int y, int size) {
@@ -117,12 +142,27 @@ final class Ui {
         rounded(canvas, x + unit * 2, y + unit * 2 + unit / 2, unit * 4, unit * 3 - unit / 2, unit, accentText);
         rounded(canvas, x + unit * 3, y, unit * 2, unit * 2 + unit / 2, unit, light ? TEXT : 0xffffffff);
     }
-    private static final int[][] SYMBOLS = new int[32][6];
+    private static final int[] ICON_SIZES = {12, 14, 16, 19, 22, 24, 28, 32, 36, 38, 42, 44, 48, 57, 64, 66, 72, 76, 88, 96};
+    private static final int[][][] SYMBOLS = new int[ICON_SIZES.length][32][];
+    private static final int ICON_HEIGHT;
     static {
-        for (int i=0;i<SYMBOLS.length;i++) SYMBOLS[i]=new int[]{0,0,(i%8)*64,(i/8)*64,64,64};
+        int top = 0;
+        for (int k = 0; k < ICON_SIZES.length; k++) {
+            int size = ICON_SIZES[k];
+            for (int i = 0; i < 32; i++)
+                SYMBOLS[k][i] = new int[]{0, 0, (i % 8) * size, top + (i / 8) * size, size, size};
+            top += size * 4;
+        }
+        ICON_HEIGHT = top;
     }
-    static void symbol(Canvas canvas,int index,int x,int y,int size,int tint) {
-        canvas.glyphs("font/controls",512,256,x,y,size/64f,SYMBOLS[index],1,tint);
+    static void symbol(Canvas canvas, int index, int x, int y, int size, int tint) {
+        int pixels = size * canvas.guiScale(), k = 0;
+        while (k + 1 < ICON_SIZES.length && ICON_SIZES[k] < pixels) k++;
+        canvas.glyphs("font/controls", 768, ICON_HEIGHT, x, y, size / (float) ICON_SIZES[k], SYMBOLS[k][index], 1, tint);
+    }
+    static float typeSize(Canvas canvas, float requested) {
+        int density = canvas.guiScale();
+        return density < 2 ? requested : Math.round(density * requested) / (float) density;
     }
     static void landscape(Canvas canvas,int w,int h) {
         float aspect=w/(float)h;

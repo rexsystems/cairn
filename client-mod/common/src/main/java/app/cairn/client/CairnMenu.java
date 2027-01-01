@@ -21,6 +21,8 @@ final class CairnMenu {
     private static final class Fade implements Canvas {
         private final Canvas to; private final float alpha; private final int dx;
         Fade(Canvas to, float alpha, int dx) { this.to = to; this.alpha = alpha; this.dx = dx; }
+        public boolean clip(int x, int y, int w, int h) { return to.clip(x, y, w, h); }
+        public void endClip() { to.endClip(); }
         public int guiScale() { return to.guiScale(); }
         public void glyphs(String key,int w,int h,float x,float y,float scale,int[] cells,int count,int color) {
             to.glyphs(key,w,h,x+dx,y,scale,cells,count,fade(color));
@@ -35,6 +37,8 @@ final class CairnMenu {
         public void image(String texture, int x, int y, int w, int h, float u0, float v0, float u1, float v1) { if (alpha >= .5f) to.image(texture, x + dx, y, w, h, u0, v0, u1, v1); }
         public void icon(Object icon, int x, int y, int size) { if (alpha >= .5f) to.icon(icon, x + dx, y, size); }
     }
+    private float scrollRows;
+    private boolean animations;
     private float navY = -1, openProgress;
     private final Map<String, Float> motion = new HashMap<String, Float>();
     private int waypointsScroll;
@@ -47,7 +51,7 @@ final class CairnMenu {
     private int friendsScroll;
     private Setting colorSetting;
     private String colorError;
-    private int listScroll, settingsScroll, cosmeticsScroll, focus = -1, mouseX, panelX, panelWidth, listCapacity = 1, listColumns = 1;
+    private int listScroll, settingsScroll, cosmeticsScroll, focus = -1, mouseX, listCapacity = 1, listColumns = 1;
     private String cacheKey;
     private Slider activeSlider;
     private boolean sliderChanged;
@@ -183,8 +187,13 @@ final class CairnMenu {
         if (cosmetics) { cosmeticsScroll = Math.max(0, cosmeticsScroll + amount); return; }
         if (friends) { friendsScroll = Math.max(0, friendsScroll + amount); return; }
         if (pageName.equals("waypoints")) { waypointsScroll = Math.max(0, waypointsScroll + amount); return; }
-        if (details || panelWidth >= 620 && mouseX >= panelX + panelWidth - 216) settingsScroll = Math.max(0, settingsScroll + amount);
-        else listScroll = Math.max(0, listScroll + amount);
+        if (details) settingsScroll = Math.max(0, settingsScroll + amount);
+        else {
+            int before = listScroll;
+            listScroll = Math.max(0, listScroll + amount);
+            scrollRows = Math.max(-2, Math.min(2, scrollRows + listScroll - before));
+            focus = -1;
+        }
     }
     void mouseDown(int width, int height, int x, int y) {
         mouseUp();
@@ -220,6 +229,7 @@ final class CairnMenu {
         if (sliderChanged) { sliderChanged = false; client.save(); }
     }
     private float anim(String key, float target, float speed) {
+        if (!animations) return target;
         Float value = motion.get(key);
         float next = value == null ? target : Ui.approach(value, target, speed, frameSeconds);
         motion.put(key, next);
@@ -236,7 +246,8 @@ final class CairnMenu {
         else if (bg == SOFT) { fill = Ui.mix(Ui.accentSoft, Ui.accentDim, glow * .5f); border = Ui.accentDim; }
         else if (bg == Ui.INPUT) { fill = Ui.INPUT; border = Ui.mix(Ui.EDGE, Ui.EDGE_HOVER, glow); }
         else { fill = Ui.mix(Ui.CARD, Ui.CARD_HOVER, glow); border = Ui.mix(Ui.EDGE, Ui.EDGE_HOVER, glow); }
-        Ui.outlined(canvas, x, y, w, h, 6, fill, border);
+        if (bg == Ui.INPUT) Ui.outlined(canvas, x, y, w, h, 8, fill, border);
+        else Ui.rounded(canvas, x, y, w, h, Math.min(10, h / 2), fill);
         int color = fg == ACCENT ? Ui.accentText : fg == MUTED && hover ? TEXT : bg == PRIMARY ? Ui.onAccent() : fg;
         String text = fit(canvas, label, w - 12);
         boolean centered = h <= 26 && canvas.textWidth(text) < w - 24 && !label.startsWith("Search") && !label.startsWith(">") && !label.startsWith("#");
@@ -250,6 +261,15 @@ final class CairnMenu {
     static void rounded(Canvas canvas, int x, int y, int w, int h, int radius, int color) {
         int r = Math.min(radius, Math.min(w, h) / 2);
         if (w <= 0 || h <= 0) return;
+        if (r > 0 && canvas.guiScale() > 0) {
+            if (h > 2 * r) canvas.rect(x, y + r, w, h - 2 * r, color);
+            if (w > 2 * r) {
+                canvas.rect(x + r, y, w - 2 * r, r, color);
+                canvas.rect(x + r, y + h - r, w - 2 * r, r, color);
+            }
+            Ui.coverage(canvas, x, y, w, h, r, color);
+            return;
+        }
         // No two rectangles overlap, so translucent (glass) fills stay even. Corner rows with the same
         // inset are merged into one rectangle, which keeps the draw count low on every frame.
         canvas.rect(x, y + r, w, h - r * 2, color);
@@ -305,33 +325,33 @@ final class CairnMenu {
         ACCENT = Ui.accentText; PRIMARY = Ui.accent;
         TEXT = Ui.TEXT; MUTED = Ui.MUTED; PANEL = Ui.BG; SURFACE = Ui.RAISED; EDGE = Ui.EDGE; SOFT = Ui.accentSoft; QUIET = Ui.RAISED;
         long now = System.nanoTime();
-        if (now - lastFrame > 400_000_000L) { openedAt = now; navY = -1; motion.clear(); }
+        if (now - lastFrame > 1_000_000_000L) { openedAt = now; navY = -1; motion.clear(); }
         frameSeconds = lastFrame == 0 ? 1 / 60f : Math.min(.1f, (now - lastFrame) / 1e9f);
         lastFrame = now;
-        boolean animate = !"false".equals(client.option("ui.animations", "true"));
-        openProgress = animate ? Ui.ease((now - openedAt) / 220e6f) : 1;
+        animations = !"false".equals(client.option("ui.animations", "true"));
+        openProgress = animations ? Ui.ease((now - openedAt) / 160e6f) : 1;
+        if (openProgress < 1) canvas = new Fade(canvas, .35f + .65f * openProgress, 0);
         int w = Math.min(774, width - (width>=600?44:16)), h = Math.min(458, height - (height>=340?32:16));
         int margin = (height - h) / 2;
-        int x = (width - w) / 2, top = margin + Math.min(margin, Math.round((1 - openProgress) * 14)), bottom = top + h;
-        panelX = x; panelWidth = w;
+        int x = (width - w) / 2, top = margin + Math.min(margin, Math.round((1 - openProgress) * 5)), bottom = top + h;
         Ui.gradient(canvas, 0, 0, width, height, Ui.alpha(Ui.BACKDROP_TOP, openProgress), Ui.alpha(Ui.BACKDROP_BOTTOM, openProgress));
-        int depth = Math.min(8, Math.min(x, Math.min(top, height - bottom)) * 2 / 3);
-        if (depth > 1) Ui.shadow(canvas, x, top, w, h, 10, depth);
-        Ui.outlined(canvas, x, top, w, h, 10, Ui.BG, Ui.glass ? Ui.alpha(Ui.EDGE_HOVER, .8f) : Ui.EDGE);
+        int depth = Math.min(4, Math.min(x, Math.min(top, height - bottom)) * 2 / 3);
+        if (depth > 1) Ui.shadow(canvas, x, top, w, h, 16, depth);
+        Ui.rounded(canvas, x, top, w, h, 16, Ui.BG);
         boolean rail = w >= 460 && h >= 254;
         int side = rail ? (w<600?112:134) : 0;
         if (rail) sidebar(canvas, x, top, side, h);
         int cx = x + side + 14, cw = w - side - 28;
-        int headerY = top + 12;
+        int headerY = top + (rail ? 15 : 12);
         String view = pageName + (details ? ":" + client.selected().name() : "") + (colorSetting != null ? ":color" : "");
         if (!view.equals(lastView)) { if (lastView != null) viewChangedAt = now; lastView = view; }
-        float shown = animate ? Ui.ease((now - viewChangedAt) / 200e6f) : 1;
+        float shown = animations ? Ui.ease((now - viewChangedAt) / 145e6f) : 1;
         Canvas full = canvas;
         // New pages fade in, so moving around the menu never snaps.
         if (shown < 1) canvas = new Fade(canvas, shown, 0);
         String title = details && pageName.equals("modules") ? client.selected().title : PAGE_LABELS[Arrays.asList(PAGES).indexOf(pageName)];
-        canvas.textScaled(title, cx, headerY, TEXT, 1.65f, false);
-        canvas.text(fit(canvas, subtitle(), cw - 150), cx, headerY + 17, Ui.FAINT);
+        canvas.textScaled(title, cx, headerY, TEXT, 2f, false);
+        canvas.text(fit(canvas, subtitle(), cw - 150), cx, headerY + 19, Ui.FAINT);
         button(canvas, "X", x + w - 34, headerY, 22, 20, SURFACE, ACCENT, () -> client.requestMenuClose());
         int navRows = 0;
         if (!rail) {
@@ -345,7 +365,7 @@ final class CairnMenu {
             }
         }
         int pageTop = headerY + (rail ? 36 : 36 + navRows * 21);
-        full.rect(cx, pageTop - 6, cw, 1, Ui.EDGE);
+        if (!rail) full.rect(cx, pageTop - 6, cw, 1, Ui.EDGE);
         int pageH = bottom - 12 - pageTop;
         if (colorSetting != null) { colorPicker(canvas, cx, pageTop, cw, pageH); return; }
         if (pageName.equals("cosmetics")) { cosmeticsPage(canvas, cx, pageTop, cw, pageH); return; }
@@ -363,7 +383,7 @@ final class CairnMenu {
         int searchX=wide?cx+cw-searchW-32:cx;
         int sy=wide?headerY+1:pageTop;
         int fieldW=searchW-(query.isEmpty()?0:46);
-        Ui.outlined(canvas,searchX,sy,fieldW,22,7,Ui.INPUT,searchFocus?Ui.accent:Ui.EDGE);
+        Ui.rounded(canvas, searchX, sy, fieldW, 22, 11, searchFocus ? SOFT : Ui.CARD);
         Ui.symbol(canvas,6,searchX+7,sy+5,12,searchFocus?ACCENT:Ui.MUTED);
         boolean hint=query.isEmpty()&&!searchFocus;
         String value=hint?"Find a module":query+(searchFocus?"|":"");
@@ -419,10 +439,9 @@ final class CairnMenu {
     /** Sidebar groups, shown with headings when the panel is tall enough. */
     private static final String[][] GROUPS = { { "Play", "modules", "waypoints", "friends" }, { "You", "cosmetics", "cloud", "prefs" } };
     private void sidebar(Canvas canvas, int x, int y, int w, int h) {
-        Ui.rounded(canvas, x + 1, y + 1, w, h - 2, 9, Ui.SIDEBAR);
-        canvas.rect(x + w, y + 8, 1, h - 16, Ui.EDGE);
+        Ui.rounded(canvas, x + 4, y + 4, w - 4, h - 8, 13, Ui.SIDEBAR);
         Ui.symbol(canvas,25,x+13,y+12,22,Ui.accent);
-        canvas.textScaled("Cairn",x+41,y+16,TEXT,1.65f,false);
+        canvas.textScaled("Cairn",x+41,y+16,TEXT,Ui.typeSize(canvas, 1.6f),false);
         boolean headings = h >= 302, profile = h >= 352;
         int[] rowY = new int[PAGES.length];
         int cursor = y + 48;
@@ -432,15 +451,15 @@ final class CairnMenu {
             if (headings) cursor += 6;
         }
         int target = rowY[Arrays.asList(PAGES).indexOf(pageName)];
-        navY = navY < 0 ? target : Ui.approach(navY, target, 22, frameSeconds);
+        navY = !animations || navY < 0 ? target : Ui.approach(navY, target, 22, frameSeconds);
         int pill = Math.round(navY);
-        Ui.rounded(canvas, x + 8, pill, w - 16, 24, 6, Ui.accentSoft);
+        Ui.rounded(canvas, x + 10, pill, w - 18, 24, 10, Ui.accentSoft);
 
         for (String[] group : GROUPS) for (int i = 1; i < group.length; i++) {
             final String page = group[i];
             int index = Arrays.asList(PAGES).indexOf(page);
             String label = page.equals("friends") ? friendsLabel() : PAGE_LABELS[index];
-            navigation(canvas, label, x + 8, rowY[index], w - 16, pageName.equals(page), () -> go(page));
+            navigation(canvas, label, x + 10, rowY[index], w - 18, pageName.equals(page), () -> go(page));
         }
         int bottom = y + h - 10;
         if (profile) {
@@ -453,7 +472,7 @@ final class CairnMenu {
             canvas.text(fit(canvas, name == null ? "Player" : name, w - 52), x + 40, py + 2, TEXT);
             canvas.text(fit(canvas, version == null || version.isEmpty() ? "Cairn Client" : "Minecraft " + version, w - 52), x + 40, py + 13, Ui.FAINT);
         }
-        button(canvas, "Edit HUD", x + 10, bottom - 22, w - 20, 20, PRIMARY, TEXT, () -> client.enterEditor());
+        button(canvas, "Edit HUD", x + 12, bottom - 23, w - 22, 20, PRIMARY, TEXT, () -> client.enterEditor());
     }
     /** A small key hint drawn right-aligned at x. */
     private void shortcut(Canvas canvas, String keys, int right, int y) {
@@ -682,49 +701,60 @@ final class CairnMenu {
     private void moduleList(Canvas canvas, int x, int y, int w, int height) {
         List<Module> list = filtered();
         if (list.isEmpty()) { canvas.text(fit(canvas, "No modules match. Try another search.", w - 12), x + 6, y + 10, MUTED); return; }
-        int columns = w >= 592 ? 4 : w >= 390 ? 3 : 2, gap = 8;
+        int columns = w >= 620 ? 3 : w >= 265 ? 2 : 1, gap = 6;
         int cellWidth = (w - (columns - 1) * gap) / columns;
-        int visibleRows = Math.max(1, (height + gap) / (65 + gap));
-        int cardHeight = height < 65 ? 54 : Math.min(84, (height + gap) / visibleRows - gap);
+        int visibleRows = Math.max(1, (height + gap) / (44 + gap));
+        int cardHeight = Math.max(32, Math.min(58, (height + gap) / visibleRows - gap));
         int rowHeight = cardHeight + gap;
         int rows = (list.size() + columns - 1) / columns, capacity = Math.max(1, (height + gap) / rowHeight);
         listCapacity = capacity; listColumns = columns;
-        listScroll = clamp(listScroll, 0, Math.max(0, rows - capacity));
+        int target = clamp(listScroll, 0, Math.max(0, rows - capacity));
+        scrollRows += target - listScroll;
+        listScroll = target;
+        if (!animations || focus != -1) scrollRows = 0;
+        scrollRows = Ui.approach(scrollRows, 0, 20, frameSeconds);
+        int offset = Math.round(scrollRows * rowHeight);
+        boolean clipped = offset != 0 && canvas.clip(x, y, w, height);
+        if (!clipped) { scrollRows = 0; offset = 0; }
         if (list.indexOf(client.selected()) < 0) client.select(list.get(0));
         int selectedRow = list.indexOf(client.selected()) / columns;
         if (focus == -1 && !typing() && selectedRow < listScroll) client.select(list.get(Math.min(list.size() - 1, listScroll * columns)));
-        for (int i = listScroll * columns; i < Math.min(list.size(), (listScroll + capacity) * columns); i++) {
+        int first = Math.max(0, listScroll - (int) Math.ceil(scrollRows));
+        int end = listScroll + capacity - (int) Math.floor(scrollRows);
+        for (int i = first * columns; i < Math.min(list.size(), end * columns); i++) {
             final Module module = list.get(i);
-            int cx = x + i % columns * (cellWidth + gap), cy = y + (i / columns - listScroll) * rowHeight;
+            int cx = x + i % columns * (cellWidth + gap), cy = y + (i / columns - listScroll) * rowHeight + offset;
             boolean on = client.enabled(module), hover = over(cx, cy, cellWidth, cardHeight);
             float lift = anim("card" + module.name(), hover ? 1 : 0, 16);
             float state = anim("on" + module.name(), on ? 1 : 0, 14);
-            int fill=Ui.mix(Ui.CARD,Ui.CARD_HOVER,lift);
-            Ui.rounded(canvas,cx,cy,cellWidth,cardHeight,8,fill);
-            int index=controls.size();
-            controls.add(new Control(cx,cy,cellWidth,cardHeight,()->openSettings(module)));
-            boolean roomy = cardHeight >= 65;
-            int box=roomy?24:19;
-            Ui.rounded(canvas,cx+8,cy+8,box,box,6,Ui.mix(Ui.RAISED,Ui.accentSoft,state));
-            ModuleIcons.draw(canvas,module,cx+8+(box-16)/2,cy+8+(box-16)/2,16,on?ACCENT:MUTED);
-            int textX=cx+box+15, limit=cellWidth-box-22;
-            float scale=roomy?1.12f:1;
-            canvas.textScaled(fit(canvas,module.title,(int)(limit/scale)),textX,cy+9,TEXT,scale,false);
-            if(roomy) canvas.text(fit(canvas,module.category,limit),textX,cy+22,Ui.FAINT);
-            if(roomy) canvas.text(fit(canvas,module.description,cellWidth-16),cx+8,cy+Math.min(39,cardHeight-30),MUTED);
-            if(focus==index) canvas.rect(cx+10,cy,cellWidth-20,1,Ui.accent);
-            int by=cy+cardHeight-19;
-            Ui.symbol(canvas,5,cx+9,by,12,hover?TEXT:Ui.FAINT);
-            String label=on?"Enabled":"Disabled";
-            int tx=cx+cellWidth-34;
-            int left=tx-canvas.textWidth(label)-7;
-            canvas.text(label,left,by+2,on?ACCENT:Ui.FAINT);
-            Ui.toggle(canvas,tx,by,state,over(left,by-4,cx+cellWidth-left,20));
-            if(focus==controls.size()) canvas.rect(tx,by+14,24,1,Ui.accent);
-            controls.add(new Control(left-3,by-4,cx+cellWidth-left+3,21,()->client.toggle(module)));
+            int fill = Ui.mix(Ui.CARD, Ui.CARD_HOVER, lift);
+            Ui.rounded(canvas, cx, cy, cellWidth, cardHeight, 11, fill);
+            int index = controls.size();
+            int hitY = Math.max(cy, y), hitEnd = Math.min(cy + cardHeight, y + height);
+            if (hitEnd <= hitY) continue;
+            controls.add(new Control(cx, hitY, cellWidth, hitEnd - hitY, () -> openSettings(module)));
+            int center = cy + cardHeight / 2;
+            boolean roomy = cellWidth >= 172;
+            int iconSize = roomy ? 19 : 14;
+            int tx = cx + cellWidth - 35;
+            int textX = cx + (roomy ? 40 : 28);
+            int limit = tx - textX - 6;
+            ModuleIcons.draw(canvas, module, cx + (roomy ? 11 : 7), center - iconSize / 2,
+                    iconSize, Ui.mix(Ui.FAINT, ACCENT, state));
+            float size = roomy ? Ui.typeSize(canvas, 1.36f) : 1f;
+            canvas.textScaled(fit(canvas, module.title, (int) (limit / size)), textX,
+                    center - (roomy ? 13 : 10), TEXT, size, false);
+            canvas.text(fit(canvas, roomy ? module.description : module.category, limit),
+                    textX, center + 4, Ui.FAINT);
+            if (focus == index) Ui.rounded(canvas, cx + 1, center - 7, 2, 14, 1, Ui.accent);
+            Ui.toggle(canvas, tx, center - 6, state, over(tx - 4, center - 12, 32, 24));
+            if (focus == controls.size()) canvas.rect(tx, center + 9, 24, 1, Ui.accent);
+            int switchY = Math.max(hitY, center - 13), switchEnd = Math.min(hitEnd, center + 13);
+            if (switchEnd > switchY) controls.add(new Control(tx - 5, switchY, 34, switchEnd - switchY, () -> client.toggle(module)));
         }
+        if (clipped) canvas.endClip();
         if (rows > capacity) {
-            int barHeight = Math.max(10, height * capacity / rows), position = listScroll * Math.max(0, height - barHeight) / Math.max(1, rows - capacity);
+            int barHeight = Math.max(10, height * capacity / rows), position = Math.round((listScroll - scrollRows) * Math.max(0, height - barHeight) / Math.max(1, rows - capacity));
             Ui.rounded(canvas, x + w + 4, y, 3, height, 1, Ui.RAISED);
             Ui.rounded(canvas, x + w + 4, y + position, 3, barHeight, 1, Ui.accentDim);
         }

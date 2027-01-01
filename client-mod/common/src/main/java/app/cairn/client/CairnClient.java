@@ -14,7 +14,9 @@ public final class CairnClient {
         /** Draws part of a cosmetics texture key; adapters without image support skip it. */
         default void image(String texture, int x, int y, int width, int height, float u0, float v0, float u1, float v1) { }
         default void icon(Object icon, int x, int y, int size) { if (icon instanceof String) image((String) icon, x, y, size, size, 0, 0, 1, 1); }
-        /** Window pixels per GUI unit; 0 when the adapter can't draw glyphs, so text stays Minecraft's. */
+        /** Return true when the adapter has installed a clipping rectangle. */
+        default boolean clip(int x, int y, int w, int h) { return false; }
+        default void endClip() { }
         default int guiScale() { return 0; }
         /**
          * Draws glyph cells from a white atlas tinted with color. Each cell is dx, dy, u, v, w, h in atlas

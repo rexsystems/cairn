@@ -15,12 +15,27 @@ public final class ClientInteractionTest {
     private static final class Canvas implements CairnClient.Canvas {
         final int width, height;
         int measures;
+        int switchX, switchY;
+        boolean nativeScale;
+        public int guiScale() { return nativeScale ? 2 : 0; }
         final List<Label> labels = new ArrayList<Label>();
         final List<Integer> colors = new ArrayList<Integer>();
         int icons;
         final List<Object> drawnIcons = new ArrayList<Object>();
         Canvas(int width, int height) { this.width = width; this.height = height; }
-        public void rect(int x, int y, int w, int h, int color) { check(x >= 0 && y >= 0 && w >= 0 && h >= 0 && x + w <= width && y + h <= height, "Rectangle outside " + width + "x" + height + ": " + x + "," + y + "," + w + "," + h); colors.add(color); }
+        public void rect(int x, int y, int w, int h, int color) { check(x >= 0 && y >= 0 && w >= 0 && h >= 0 && x + w <= width && y + h <= height, "Rectangle outside " + width + "x" + height + ": " + x + "," + y + "," + w + "," + h); colors.add(color);
+        }
+        public void glyphs(String key, int tw, int th, float x, float y, float scale, int[] cells, int n, int color) {
+            if (!key.equals("font/coverage")) return;
+            check(scale == .5f && n == 4, "Corners use the native 2x framebuffer density");
+            for (int i = 0; i < n * 6; i += 6)
+                check(cells[i+2]+cells[i+4] <= tw && cells[i+3]+cells[i+5] <= th, "Corner within texture");
+            if (switchX == 0 && (cells[6] + cells[4]) * scale == 24 && cells[5] * scale == 6
+                    && labels.stream().anyMatch(l -> l.text.equals("FPS"))) {
+                switchX = (int) x + 12;
+                switchY = (int) y + 6;
+            }
+        }
         public void icon(Object icon, int x, int y, int size) { icons++; drawnIcons.add(icon); check(x >= 0 && y >= 0 && x + size <= width && y + size <= height, "Icon outside viewport"); }
         public int textWidth(String text) { measures++; return text.length() * 6; }
         public void text(String text, int x, int y, int color) { textScaled(text, x, y, color, 1, false); }
@@ -36,13 +51,10 @@ public final class ClientInteractionTest {
             for (Label item : labels) if (item.text.equals(label)) { client.mouseDown(width, height, item.x + 1, item.y + 1); render(client); return true; }
             return false;
         }
-        void clickAfter(CairnClient client, String label, String preceding) {
-            boolean seen = false;
-            for (Label item : labels) {
-                if (seen && item.text.equals(label)) { client.mouseDown(width, height, item.x + 1, item.y + 1); render(client); return; }
-                if (item.text.equals(preceding)) seen = true;
-            }
-            throw new AssertionError("Control not visible: " + label + " after " + preceding);
+        void clickSwitch(CairnClient client) {
+            check(switchX > 0, "FPS switch is visible");
+            client.mouseDown(width, height, switchX, switchY);
+            render(client);
         }
     }
     private static boolean overlaps(int[] a, int[] b) { return a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]; }
@@ -66,10 +78,11 @@ public final class ClientInteractionTest {
         for (int[] size : new int[][] { { 320, 240 }, { 427, 240 }, { 640, 360 }, { 960, 540 } }) {
             CairnClient client = new CairnClient(Files.createTempDirectory(parent, "cards-"));
             Canvas canvas = new Canvas(size[0], size[1]);
+            canvas.nativeScale = true;
             canvas.render(client);
-            canvas.clickAfter(client, "Enabled", "FPS");
+            canvas.clickSwitch(client);
             check(!client.enabled(Module.FPS), "The first card's switch disables FPS");
-            canvas.clickAfter(client, "Disabled", "FPS");
+            canvas.clickSwitch(client);
             check(client.enabled(Module.FPS), "The switch enables FPS again");
             canvas.click(client, "FPS");
             check(canvas.labels.stream().anyMatch(label -> label.text.startsWith("Scale")), "Clicking the card opens settings instead of silently selecting it");
