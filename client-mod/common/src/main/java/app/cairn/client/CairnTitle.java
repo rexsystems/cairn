@@ -32,6 +32,17 @@ public final class CairnTitle {
         return next;
     }
 
+    public static void returnSwitch(CairnClient.Canvas canvas, int x, int y, int width, boolean active) {
+        Ui.rounded(canvas, x, y, width, 22, 11, active ? 0xf12a2c39 : 0xe011121a);
+        Ui.symbol(canvas, 25, x + 5, y + 4, 14, Ui.accent);
+        if (width > 44) {
+            canvas.text("Cairn menu", x + 23, y + 7, 0xfff8f6fa);
+            Ui.toggle(canvas, x + width - 30, y + 5, 0, active);
+        } else {
+            Ui.symbol(canvas, 8, x + 23, y + 4, 14, 0xfff8f6fa);
+        }
+    }
+
     public void render(CairnClient.Canvas canvas, int width, int height, int mx, int my) {
         if (client != null) canvas = client.menuCanvas(canvas);
         long now = System.nanoTime();

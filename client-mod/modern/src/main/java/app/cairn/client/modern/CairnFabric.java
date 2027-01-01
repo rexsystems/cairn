@@ -389,6 +389,29 @@ public final class CairnFabric implements ClientModInitializer {
         Minecraft mc = Minecraft.getInstance();
         if (client != null && mc.player != null && !mc.gui.hud.isHidden() && !(mc.gui.screen() instanceof Menu)) client.renderHud(canvas(graphics), graphics.guiWidth(), graphics.guiHeight());
     }
+    public static net.minecraft.client.gui.components.AbstractWidget titleSwitch(int width, int height) {
+        boolean compact = width < 470 && height < 320;
+        return new Compat.TitleSwitch(8, height - 40, compact ? 44 : 112) {
+            @Override void draw(GuiGraphicsExtractor graphics, boolean active) {
+                if (client != null) app.cairn.client.CairnTitle.returnSwitch(client.menuCanvas(canvas(graphics)),
+                        getX(), getY(), getWidth(), active);
+            }
+            private void activate() {
+                if (client == null) return;
+                if (!client.cairnTitle()) client.toggle(Module.TITLE_TWEAKER);
+                Minecraft.getInstance().gui.setScreen(new Title());
+            }
+            @Override public void onClick(MouseButtonEvent event, boolean twice) { activate(); }
+            @Override public boolean keyPressed(KeyEvent event) {
+                if (event.key() != InputConstants.KEY_SPACE && event.key() != InputConstants.KEY_RETURN) return false;
+                activate();
+                return true;
+            }
+            @Override protected void updateWidgetNarration(net.minecraft.client.gui.narration.NarrationElementOutput out) {
+                defaultButtonNarrationText(out);
+            }
+        };
+    }
     private static final class Title extends Compat.TitleBase {
         private app.cairn.client.CairnTitle view;
         @Override protected void init() {

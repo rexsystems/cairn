@@ -15,7 +15,7 @@ public final class ClientInteractionTest {
     private static final class Canvas implements CairnClient.Canvas {
         final int width, height;
         int measures;
-        int switchX, switchY;
+        int switchX, switchY, closeX, closeY;
         boolean nativeScale;
         public int guiScale() { return nativeScale ? 2 : 0; }
         final List<Label> labels = new ArrayList<Label>();
@@ -26,6 +26,10 @@ public final class ClientInteractionTest {
         public void rect(int x, int y, int w, int h, int color) { check(x >= 0 && y >= 0 && w >= 0 && h >= 0 && x + w <= width && y + h <= height, "Rectangle outside " + width + "x" + height + ": " + x + "," + y + "," + w + "," + h); colors.add(color);
         }
         public void glyphs(String key, int tw, int th, float x, float y, float scale, int[] cells, int n, int color) {
+            if (key.equals("font/controls") && cells[2] == 7 * cells[4] && cells[4] * scale == 16) {
+                closeX = (int) x + 8;
+                closeY = (int) y + 8;
+            }
             if (!key.equals("font/coverage")) return;
             check(scale == .5f && n == 4, "Corners use the native 2x framebuffer density");
             for (int i = 0; i < n * 6; i += 6)
@@ -43,7 +47,7 @@ public final class ClientInteractionTest {
             check(x >= 0 && y >= 0 && x + Math.round(text.length() * 6 * scale) <= width && y + Math.round(9 * scale) <= height, "Text outside viewport: " + text);
             labels.add(new Label(text, x, y));
         }
-        void render(CairnClient client) { labels.clear(); client.renderMenu(this, width, height, 0, 0); }
+        void render(CairnClient client) { closeX = 0; labels.clear(); client.renderMenu(this, width, height, 0, 0); }
         void click(CairnClient client, String label) {
             if (!clickIf(client, label)) throw new AssertionError("Control not visible: " + label);
         }
@@ -86,7 +90,8 @@ public final class ClientInteractionTest {
             check(client.enabled(Module.FPS), "The switch enables FPS again");
             canvas.click(client, "FPS");
             check(canvas.labels.stream().anyMatch(label -> label.text.startsWith("Scale")), "Clicking the card opens settings instead of silently selecting it");
-            canvas.click(client, "X");
+            check(canvas.closeX > 0, "Close icon visible in module settings");
+            client.mouseDown(canvas.width, canvas.height, canvas.closeX, canvas.closeY);
             check(client.consumeMenuClose() && !client.consumeMenuClose(), "Close is a one-shot action for the game adapter");
         }
     }

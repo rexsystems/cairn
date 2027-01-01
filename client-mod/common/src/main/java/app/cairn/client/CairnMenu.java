@@ -237,6 +237,16 @@ final class CairnMenu {
     }
     private float frameSeconds = 1 / 60f;
     private boolean over(int x, int y, int w, int h) { return mouseX >= x && mouseX < x + w && lastMouseY >= y && lastMouseY < y + h; }
+    private void closeButton(Canvas canvas, int x, int y) {
+        boolean active = over(x, y, 24, 24) || focus == controls.size();
+        float hover = anim("close", active ? 1 : 0, 22);
+        int tint = Ui.light ? 0xffb52b40 : 0xffff939d;
+        if (hover > .01f) Ui.rounded(canvas, x + 2, y + 2, 20, 20, 7, Ui.alpha(tint, .14f * hover));
+        int ink = Ui.mix(Ui.MUTED, tint, hover);
+        if (canvas.guiScale() > 0) Ui.symbol(canvas, 7, x + 4, y + 4, 16, ink);
+        else canvas.text("×", x + 12 - canvas.textWidth("×") / 2, y + 8, ink);
+        controls.add(new Control(x, y, 24, 24, client::requestMenuClose));
+    }
     private void button(Canvas canvas, String label, int x, int y, int w, int h, int bg, int fg, Runnable action) {
         int index = controls.size();
         boolean hover = over(x, y, w, h);
@@ -352,7 +362,7 @@ final class CairnMenu {
         String title = details && pageName.equals("modules") ? client.selected().title : PAGE_LABELS[Arrays.asList(PAGES).indexOf(pageName)];
         canvas.textScaled(title, cx, headerY, TEXT, 2f, false);
         canvas.text(fit(canvas, subtitle(), cw - 150), cx, headerY + 19, Ui.FAINT);
-        button(canvas, "X", x + w - 34, headerY, 22, 20, SURFACE, ACCENT, () -> client.requestMenuClose());
+        closeButton(canvas, x + w - 35, headerY);
         int navRows = 0;
         if (!rail) {
             int perRow = cw >= 420 ? PAGES.length : 3;

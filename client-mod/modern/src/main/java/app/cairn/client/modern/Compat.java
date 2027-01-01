@@ -21,6 +21,13 @@ final class Compat {
     static void textFocus(Object screen, boolean on) { Minecraft.getInstance().textInputManager().onTextInputFocusChange(screen, on); }
     static void stopText(Object screen) { Minecraft.getInstance().textInputManager().stopTextInput(screen); }
     static void face(com.mojang.blaze3d.vertex.PoseStack pose, org.joml.Quaternionf rotation) { pose.rotate(rotation); }
+    abstract static class TitleSwitch extends net.minecraft.client.gui.components.AbstractWidget {
+        TitleSwitch(int x, int y, int width) { super(x, y, width, 22, Component.literal("Switch to Cairn menu")); }
+        @Override protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mx, int my, float delta) {
+            draw(graphics, isHovered() || isFocused());
+        }
+        abstract void draw(GuiGraphicsExtractor graphics, boolean active);
+    }
     abstract static class ScreenBase extends net.minecraft.client.gui.screens.Screen {
         ScreenBase(Component title) { super(title); }
         abstract void draw(GuiGraphicsExtractor graphics, int mouseX, int mouseY);
